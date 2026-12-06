@@ -261,4 +261,93 @@ def get_services_system_tweaks() -> list[Tweak]:
             ],
             revert_actions=[],
         ),
+        Tweak(
+            id="sys_taskbar_end_task",
+            name="Enable 'End Task' on Taskbar Right-Click (Windows 11)",
+            category=CATEGORY_SERVICES,
+            risk=RiskLevel.SAFE,
+            source="Sophia Script / Win11Debloat",
+            description="Adds a native 'End task' button directly to the Windows 11 taskbar right-click menu so you can kill frozen apps or games instantly without opening Task Manager.",
+            default_selected=True,
+            tags=["taskbar", "end task", "win11", "sophia"],
+            apply_actions=[
+                RegSet(
+                    "HKCU",
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings",
+                    "TaskbarEndTask",
+                    1,
+                ),
+            ],
+            revert_actions=[
+                RegSet(
+                    "HKCU",
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings",
+                    "TaskbarEndTask",
+                    0,
+                ),
+            ],
+        ),
+        Tweak(
+            id="sys_disable_lockscreen_ads",
+            name="Disable Lock Screen Tips, Fun Facts & Spotlight Overlay Ads",
+            category=CATEGORY_SERVICES,
+            risk=RiskLevel.SAFE,
+            source="Win11Debloat / Sophia Script",
+            description="Removes Microsoft promotional tips, 'Get fun facts, tricks and more' overlays, and Spotlight ads from the Windows Lock Screen.",
+            default_selected=True,
+            tags=["lockscreen", "ads", "privacy", "debloat"],
+            apply_actions=[
+                RegSet(
+                    "HKCU",
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "RotatingLockScreenOverlayEnabled",
+                    0,
+                ),
+                RegSet(
+                    "HKCU",
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "SubscribedContent-338387Enabled",
+                    0,
+                ),
+            ],
+            revert_actions=[
+                RegSet(
+                    "HKCU",
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "RotatingLockScreenOverlayEnabled",
+                    1,
+                ),
+                RegSet(
+                    "HKCU",
+                    r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager",
+                    "SubscribedContent-338387Enabled",
+                    1,
+                ),
+            ],
+        ),
+        Tweak(
+            id="sys_disable_fast_startup",
+            name="Disable Windows Fast Startup (Clean Kernel Boot & SSD Health)",
+            category=CATEGORY_SERVICES,
+            risk=RiskLevel.SAFE,
+            source="Sophia Script / CTT WinUtil",
+            description="Disables Hiberboot (Fast Startup) so Shut Down performs a true clean kernel boot, preventing driver/RAM drift and reducing NVMe hiberfil writes.",
+            tags=["boot", "ssd", "kernel", "power"],
+            apply_actions=[
+                RegSet(
+                    "HKLM",
+                    r"SYSTEM\CurrentControlSet\Control\Session Manager\Power",
+                    "HiberbootEnabled",
+                    0,
+                ),
+            ],
+            revert_actions=[
+                RegSet(
+                    "HKLM",
+                    r"SYSTEM\CurrentControlSet\Control\Session Manager\Power",
+                    "HiberbootEnabled",
+                    1,
+                ),
+            ],
+        ),
     ]

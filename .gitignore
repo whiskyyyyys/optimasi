@@ -12,12 +12,19 @@ __pycache__/
 
 # Nuitka & build outputs
 build/
+build_core_nuitka/
 dist/
 *.build/
 *.dist/
 *.onefile-build/
 *.exe
 *.spec
+
+# Tauri v2 frontend & Rust build artifacts
+tauri-app/node_modules/
+tauri-app/dist/
+tauri-app/src-tauri/target/
+tauri-app/src-tauri/resources/optimasi-core/
 
 # Backups, logs, temporary exports
 backups/

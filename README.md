@@ -1,78 +1,69 @@
-# Optimasi Windows v2.2.0 (Python 3.11 + Nuitka + Windows Installer)
+# Optimasi Windows v3.0.0
 
-Aplikasi desktop **Windows 10/11** bergaya **Obsidian Dark Fluent (PySide6)** dengan ikon vektor SVG untuk optimasi performa laptop & PC, **Deep RAM Optimizer & Auto-RAM Guard**, gaming FPS, emulator (MuMuPlayer/BlueStacks/LDPlayer), latensi jaringan, privasi/AI debloat, pembersihan cache, serta perbaikan sistem.
+Native Windows 10/11 Performance, Gaming, RAM, Privacy & System Optimizer built with **Tauri v2 (Rust + WebView2 + React/Tailwind)** and a lean **Python 3.11 + Nuitka** optimization engine sidecar.
 
-Dilengkapi **Windows Installer resmi (`OptimasiWindows-Setup-2.1.0.exe`)** dan **In-App Auto-Updater** yang mengecek & mengunduh update langsung dari GitHub Releases secara otomatis di dalam aplikasi tanpa perlu download manual.
-
----
-
-## Yang Baru di v2.1.0
-
-- **Redesain UI Obsidian Dark Fluent + Ikon Vektor SVG**:
-  - Palet Obsidian/Zinc yang jauh lebih bersih & elegan, ikon vektor SVG tajam di seluruh navigasi & tombol, console log tersembunyi secara default dengan status bar ramping + **Floating Toast Notifications** di pojok kanan bawah.
-- **Deep RAM Optimizer & Auto-RAM Guard (ISLC / MemReduct Style)**:
-  - **Breakdown Memori Real-Time** (Active, Standby/Cache, Free, Commit) + Donut Gauge & Segmented Bar.
-  - **Bersihkan RAM (Deep Clean)**: Gabungan Working-Set Trim + System File Cache Flush + Standby Memory List Purge (`NtSetSystemInformation`).
-  - **Auto-Clean RAM Guard**: Pembersihan otomatis di latar belakang ketika pemakaian RAM melewati threshold (`70%` / `75%` / `80%` / `85%`).
-  - **Per-App RAM Trimmer**: Tekan `Trim` pada aplikasi pemakan RAM untuk melegakan memori **tanpa menutup aplikasi**.
-  - Tambahan tweak RAM baru: **Matikan Aplikasi Background Windows** & **Browser RAM Diet (Chrome & Edge Sleeping Tabs)**.
-
-- **Tampilan Modern Commercial-Grade (PySide6 Dark Fluent)**:
-  - Native Windows 11 Dark Titlebar (`DwmSetWindowAttribute`), animated **Circular Optimization Score Gauge (0–100, Grade S–D)**, grafik **Live Sparkline** real-time (CPU, RAM, Network KB/s), animated pill **ToggleSwitch**, dan **System Tray** dengan notifikasi Windows.
-- **Real Windows App Installer (`Inno Setup 6`)**:
-  - Terinstall rapi ke `%LOCALAPPDATA%\Programs\Optimasi Windows\`, lengkap dengan shortcut Start Menu, Desktop, dan Uninstaller di Windows Apps & Features.
-- **In-App Auto-Updater (Tanpa Download Manual di GitHub)**:
-  - Otomatis cek rilis terbaru di GitHub saat aplikasi dibuka, menampilkan banner notifikasi + tray toast, changelog lengkap, download progress bar, lalu menjalankan silent in-place upgrade & auto-restart.
-- **Preset Khusus Laptop Modern (`Laptop Ryzen/iGPU Pro` & `Laptop Cool & Battery Saver`)**:
-  - Dirancang aman untuk laptop seperti **AMD Ryzen 5 6600H + Radeon 660M iGPU + 16 GB RAM**: performa penuh saat colok charger (AC), hemat daya & adem saat baterai (DC), tetap menjaga **Memory Compression, Wi-Fi, Bluetooth, Sleep**, serta otomatis mendeteksi dan memprioritaskan game + emulator (**MuMuPlayer**, BlueStacks, LDPlayer, Steam, Epic, Riot, Roblox).
-- **Fitur Baru Tambahan**:
-  - **1-Click Game & Emulator Booster** (dengan tombol Restore Power Plan).
-  - **Laptop Thermal AC/DC CPU Boost Controller** (`Cool & Quiet 99%/80%`, `Balanced Laptop`, `Max Turbo`).
-  - **Live Top Processes Monitor** dengan proteksi proses sistem & tombol End Task.
-  - **Multi-Region Ping Benchmark** (Cloudflare, Google, Quad9, AdGuard, Singapore, Tokyo).
-  - **Installed UWP Bloatware Detector** & **Visual Undo Timeline**.
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0ea5e9)
+![Frontend](https://img.shields.io/badge/App-Tauri%20v2%20%2B%20React%20%2B%20Rust-22c55e)
+![Backend](https://img.shields.io/badge/Engine-Python%203.11%20%2B%20Nuitka-f59e0b)
+![Elevation](https://img.shields.io/badge/UAC-Auto%20Administrator-38bdf8)
 
 ---
 
-## Preset Profil Tersedia
+## What's New in v3.0.0 (Native Tauri v2 Architecture)
 
-| Preset | Cocok Untuk | Ringkasan |
-|---|---|---|
-| **Laptop Ryzen/iGPU Pro** | Laptop modern (ADVAN / Ryzen / Intel + iGPU 16GB) | AC 100% / DC 80%, AMD/Intel tuning, HAGS, GameDVR off, MuMuPlayer/Game boost, Nagle/TCP, AI/Edge debloat, Memory Compression tetap ON |
-| **Laptop Cool & Battery Saver** | Kerja harian, kampus, baterai awet & kipas senyap | Cap CPU 99% AC / 80% DC (tanpa turbo spike panas), matikan telemetry & bloat |
-| **Gaming & Emulator Max FPS** | Bermain game berat sambil colok charger | Ultimate Performance, unparked cores, MMCSS, Raw Mouse 1:1, Auto-Game/Emulator boost |
-| **Safe Daily Driver** | Semua PC/Laptop | Optimasi harian nol risiko dengan revert penuh |
-
----
-
-## Cara Install (Pengguna Windows)
-
-1. Unduh **`OptimasiWindows-Setup-2.0.0.exe`** dari halaman **[GitHub Releases](https://github.com/whiskyyyyys/optimasi/releases/latest)**.
-2. Jalankan installer seperti aplikasi Windows biasa (otomatis membuat shortcut Desktop & Start Menu).
-3. Untuk update versi berikutnya, cukup klik notifikasi **"Update Sekarang"** langsung di dalam aplikasi!
+- **Native Tauri v2 Desktop App** — Ultra-fast Rust shell + crisp Swiss-industrial dark UI (zero AI slop, zero purple neon gradients, `tabular-nums` live telemetry, custom frameless titlebar, system tray, collapsible live log drawer).
+- **Automatic Administrator Elevation** — Native `requireAdministrator` Windows UAC manifest embedded directly in the executable.
+- **Lean Python 3.11 + Nuitka Sidecar (`optimasi-core.exe`)** — Persistent JSON-RPC over stdin/stdout with zero console window flicker (`CREATE_NO_WINDOW`) and full compatibility with all 62+ Windows optimizations.
+- **Always-On-Top Mini Telemetry HUD** — Toggleable frameless transparent overlay showing live CPU %, RAM %, Timer Resolution ms, and 1-click RAM clean.
+- **Winget App Installer & Updater** (WinUtil-inspired) — Batch install curated Gaming/Dev/Utility apps silently and scan/upgrade all outdated Windows apps in 1 click.
+- **Windows Timer Resolution Controller** (ISLC-inspired) — Lock Windows kernel timer to `0.50 ms` via `ntdll!NtSetTimerResolution` for tighter frame pacing and lower input latency.
+- **Hardware Sensors & Health** — Live Laptop Battery Health (Design vs Full Charge mWh, wear %, cycle count), NVMe/SSD SMART status & temperature, and ACPI thermal zones.
+- **Extra Win11Debloat & Sophia Script Tweaks** — Taskbar right-click `End Task`, Lock Screen Spotlight Ads off, Fast Startup off.
+- **ADVAN 1701 (Ryzen 5 6600H + Radeon 660M) & Roblox Gaming Pack** — Dedicated Roblox FFlags (`Smooth 120 FPS` & `Ultra 240 FPS`), Roblox cache cleaner, and 8 tuned game profiles.
+- **RAM Optimizer** — ISLC-style Standby List purge, working-set trimmer, file cache flush, and live Top Processes manager.
+- **In-App GitHub Auto-Updater** — Automatically detects new GitHub Releases and downloads/installs updates directly inside the app.
 
 ---
 
-## Menjalankan dari Source & Build Ulang (Python 3.11)
+## Installation (Windows 10/11)
 
+1. Download **`OptimasiWindows-Setup-3.0.0.exe`** from [GitHub Releases](https://github.com/whiskyyyyys/optimasi/releases/latest).
+2. Run the installer — it installs cleanly to `C:\Program Files\Optimasi Windows` with Start Menu and Desktop shortcuts.
+3. Launch **Optimasi Windows** — Windows UAC will automatically elevate it as Administrator.
+
+---
+
+## Building From Source
+
+### Prerequisites
+- **Python 3.11** (venv at `.venv311`) with `nuitka`, `psutil`, `pillow`, `pytest`
+- **Node.js 20+**
+- **Rust (`stable-x86_64-pc-windows-msvc`)** + Visual Studio Build Tools 2022 (C++ Desktop workload)
+
+### 1. Run Backend Tests
 ```powershell
-py -3.11 -m venv .venv311
-.\.venv311\Scripts\activate
-pip install -r requirements.txt
-pip install -e . --no-deps
-
-# Jalankan GUI
-python -m optimasi.main
-
-# Jalankan unit tests
-pytest -v
-
-# Build Nuitka standalone + Inno Setup Installer
-python build_nuitka.py --managed-gcc
+.\.venv311\Scripts\python.exe -m pytest -v
 ```
 
+### 2. Build Lean Python 3.11 + Nuitka Sidecar
+```powershell
+.\.venv311\Scripts\python.exe build_core.py --managed-gcc
+```
+
+### 3. Build Tauri v2 App & Windows NSIS Installer
+```powershell
+Set-Location tauri-app
+npm.cmd install
+npm.cmd run tauri build
+```
+
+Output installer:
+`tauri-app\src-tauri\target\release\bundle\nsis\Optimasi Windows_3.0.0_x64-setup.exe`
+
 ---
 
-## Kredit & Referensi
-- **HI+OPTIMIZER V6** (`HI+OPTIMIZER.V6.bat`) oleh SoftDaisy (dipertahankan utuh di root repo).
-- Referensi tweak komunitas: CTT WinUtil, Win11Debloat, AtlasOS / ReviOS guides, Privacy.sexy, dan TCP Optimizer.
+## Safety & Reversibility
+
+- **Dry-Run Mode**: Toggle `DRY-RUN ON` in the titlebar to preview any tweak without modifying Windows.
+- **Automatic Undo Sessions**: Every live tweak run saves previous registry/service states to `%LOCALAPPDATA%\OptimasiWindows\sessions` for 1-click revert.
+- **System Restore Points & `.reg` Backups**: Built into the **Backup & Updates** page.

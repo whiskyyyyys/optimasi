@@ -277,3 +277,49 @@ def test_game_profiles_and_roblox_fflags(tmp_path: Path) -> None:
 
     ok_b, _ = apply_game_windows_boost("roblox", dry_run=True)
     assert ok_b
+
+
+def test_winget_timer_sensors_and_new_tweaks() -> None:
+    from optimasi.core.sensors import get_all_sensors
+    from optimasi.core.timer_resolution import get_timer_resolution, set_high_resolution_timer
+    from optimasi.core.winget_manager import CURATED_WINGET_APPS, install_winget_apps, upgrade_all_winget
+
+    tweak_ids = {t.id for t in ALL_TWEAKS}
+    for tid in ("sys_taskbar_end_task", "sys_disable_lockscreen_ads", "sys_disable_fast_startup"):
+        assert tid in tweak_ids
+
+    assert len(CURATED_WINGET_APPS) >= 12
+    dry_inst = install_winget_apps(["Discord.Discord", "Valve.Steam"], dry_run=True)
+    assert dry_inst["installed"] == 2
+    ok_up, msg_up = upgrade_all_winget(dry_run=True)
+    assert ok_up and "[DRY-RUN]" in msg_up
+
+    tr = get_timer_resolution()
+    assert tr["current_ms"] > 0
+    tr_dry = set_high_resolution_timer(True, target_ms=0.5, dry_run=True)
+    assert tr_dry["supported"] is True
+    assert "[DRY-RUN]" in tr_dry["message"]
+
+    sensors = get_all_sensors()
+    assert "battery" in sensors and "disks" in sensors and "thermal" in sensors
+
+
+def test_rpc_server_dispatch() -> None:
+    from optimasi.rpc_server import handle_request
+
+    ping = handle_request("ping", {})
+    assert ping["version"] == APP_VERSION
+    assert isinstance(ping["is_admin"], bool)
+
+    cat = handle_request("get_catalog", {})
+    assert len(cat["tweaks"]) == len(ALL_TWEAKS)
+    assert len(cat["winget_apps"]) >= 12
+    assert len(cat["recommended_games"]) >= 8
+
+    tick = handle_request("get_telemetry_tick", {})
+    assert tick["ram_total_gb"] > 0
+
+    dry_preset = handle_request("run_preset", {"preset_id": "advan_roblox_gaming", "dry_run": True})
+    assert dry_preset["failed"] == 0
+    assert dry_preset["succeeded"] >= 10
+

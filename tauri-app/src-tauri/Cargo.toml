@@ -1,0 +1,26 @@
+[package]
+name = "optimasi-windows"
+version = "3.0.0"
+description = "Optimasi Windows - Native Tauri v2 + Python 3.11 Windows Performance & Gaming Optimizer"
+authors = ["WhisXD"]
+edition = "2021"
+
+[lib]
+name = "optimasi_windows_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: #1E222B;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #0B0C0E;
+    color: #F1F5F9;
+    user-select: none;
+  }
+
+  .selectable {
+    user-select: text;
+  }
+
+  .mono-num {
+    font-variant-numeric: tabular-nums;
+    font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+}
+
+/* Swiss-industrial hairline scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #232834;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #333B4D;
+}
+
+/* HUD transparent window mode */
+body.hud-mode,
+body.hud-mode #root {
+  background: transparent !important;
+}
