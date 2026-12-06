@@ -1,4 +1,4 @@
-"""Comprehensive offline & dry-run tests for Optimasi Windows v2.0.0."""
+"""Comprehensive offline & dry-run tests for Optimasi Windows v3.0.1."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from optimasi.core.updater import (
     parse_semver,
     select_release_asset,
 )
-from optimasi.main import main as cli_main
 from optimasi.tweaks import ALL_TWEAKS, CATEGORIES, PRESETS, TWEAK_BY_ID, get_preset_tweaks, search_tweaks
 from optimasi.tweaks.models import RiskLevel
 
@@ -188,41 +187,22 @@ def test_system_snapshot_and_processes() -> None:
     assert ok_kill is False  # Protected System PID 4
 
 
-def test_cli_self_test_out(tmp_path: Path) -> None:
-    out_file = tmp_path / "selftest.json"
-    rc = cli_main(["--self-test-out", str(out_file)])
-    assert rc == 0
-    data = json.loads(out_file.read_text(encoding="utf-8"))
-    assert data["app_version"] == APP_VERSION
-    assert data["python_major_minor"] == [3, 11]
-    assert data["dry_run_ok"] is True
-    assert data["pyside6_ok"] is True
-    assert data["gui_init_ok"] is True
-    assert data["updater_semver_ok"] is True
-    assert data["tweak_count"] == len(ALL_TWEAKS)
+def test_rpc_full_startup_endpoints() -> None:
+    from optimasi.rpc_server import handle_request
 
+    snap = handle_request("get_snapshot", {})
+    assert snap["version"] == APP_VERSION
+    assert snap["cpu"]["logical_cores"] >= 1
+    assert snap["ram"]["total_gb"] > 0
 
-def test_gui_mainwindow_all_pages_render() -> None:
-    from PySide6.QtWidgets import QApplication
-    from optimasi.ui.icons import svg_icon
-    from optimasi.ui.main_window import MainWindow
-    from optimasi.ui.style import DARK_QSS
+    health = handle_request("get_health_score", {})
+    assert 0 <= health["score"] <= 100
 
-    app = QApplication.instance() or QApplication([])
-    app.setStyle("Fusion")
-    app.setStyleSheet(DARK_QSS)
+    ram = handle_request("get_ram_details", {})
+    assert ram["total_gb"] > 0
 
-    ico = svg_icon("memory", "#38BDF8", 18)
-    assert not ico.isNull()
-
-    win = MainWindow(start_dry_run=True, enable_auto_update=False)
-    assert len(MainWindow.NAV_ITEMS) == 12
-    for page_id, *_ in MainWindow.NAV_ITEMS:
-        win.switch_page(page_id)
-        app.processEvents()
-    win.shutdown()
-    win.close()
-    app.processEvents()
+    gs = handle_request("get_game_status", {})
+    assert "roblox_dirs" in gs and "detected_exes" in gs
 
 
 def test_ram_optimizer_deep_clean_and_details() -> None:

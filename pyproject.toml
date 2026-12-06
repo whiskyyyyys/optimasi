@@ -4,14 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "optimasi-windows"
-version = "3.0.0"
+version = "3.0.1"
 description = "Modern Windows 10/11 Performance, Laptop, Gaming, Privacy & Network Optimizer compiled with Python 3.11 + Nuitka"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 license = { file = "LICENSE" }
 authors = [{ name = "WhisXD" }]
 dependencies = [
-    "PySide6-Essentials>=6.7.0",
     "psutil>=5.9.8",
     "pillow>=10.3.0",
 ]
@@ -27,7 +26,7 @@ dev = [
 ]
 
 [project.scripts]
-optimasi = "optimasi.main:main"
+optimasi-core = "optimasi.rpc_server:serve_forever"
 
 [tool.setuptools.packages.find]
 where = ["src"]

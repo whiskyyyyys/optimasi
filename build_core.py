@@ -58,8 +58,8 @@ def main() -> int:
         "--include-package=optimasi.tweaks",
         "--company-name=WhisXD",
         "--product-name=Optimasi Windows Core",
-        "--file-version=3.0.0.0",
-        "--product-version=3.0.0.0",
+        "--file-version=3.0.1.0",
+        "--product-version=3.0.1.0",
         "--file-description=Optimasi Windows Optimization Engine Sidecar",
         str(ENTRYPOINT),
     ]

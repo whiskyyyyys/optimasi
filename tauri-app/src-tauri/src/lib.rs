@@ -119,6 +119,20 @@ impl SidecarManager {
             .stdout
             .take()
             .ok_or_else(|| "Failed to capture sidecar stdout".to_string())?;
+        let stderr = child.stderr.take();
+
+        if let Some(err_stream) = stderr {
+            let app_err = self.app.clone();
+            std::thread::spawn(move || {
+                let reader = BufReader::new(err_stream);
+                for line in reader.lines().flatten() {
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        let _ = app_err.emit("backend-log", format!("[STDERR] {trimmed}"));
+                    }
+                }
+            });
+        }
 
         let pending = Arc::clone(&self.pending);
         let app = self.app.clone();
@@ -297,7 +311,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Optimasi Windows v3.0.0")
+                .tooltip("Optimasi Windows v3.0.1")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(w) = app.get_webview_window("main") {
