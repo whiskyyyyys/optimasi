@@ -46,9 +46,9 @@ def test_tweaks_catalog_integrity() -> None:
 
 
 def test_presets_include_laptop_profiles() -> None:
-    assert len(PRESETS) == 5
+    assert len(PRESETS) == 6
     preset_ids = {p.id for p in PRESETS}
-    assert {"advan_roblox_gaming", "laptop_pro", "laptop_battery", "gaming_pro", "safe_daily"} == preset_ids
+    assert {"advan_1701_brutal", "advan_roblox_gaming", "laptop_pro", "laptop_battery", "gaming_pro", "safe_daily"} == preset_ids
 
     for preset in PRESETS:
         assert len(preset.tweak_ids) > 5
@@ -302,4 +302,15 @@ def test_rpc_server_dispatch() -> None:
     dry_preset = handle_request("run_preset", {"preset_id": "advan_roblox_gaming", "dry_run": True})
     assert dry_preset["failed"] == 0
     assert dry_preset["succeeded"] >= 10
+
+    dry_brutal = handle_request("run_preset", {"preset_id": "advan_1701_brutal", "dry_run": True})
+    assert dry_brutal["failed"] == 0
+    assert dry_brutal["succeeded"] >= 35
+
+    mem_modes = cat["memory_modes"]
+    assert len(mem_modes) == 4
+    set_mm = handle_request("set_memory_mode", {"mode": "memreduct_brutal", "dry_run": True})
+    assert set_mm["mode"] == "memreduct_brutal"
+    assert "[DRY-RUN]" in set_mm["message"]
+
 

@@ -164,4 +164,40 @@ def get_ram_storage_tweaks() -> list[Tweak]:
                 RegDelete("HKLM", r"SOFTWARE\Policies\Microsoft\Edge", "SleepingTabsEnabled"),
             ],
         ),
+        Tweak(
+            id="ram_brutal_csrss_io_priority",
+            name="BRUTAL: Pin Kernel in RAM + High CSRSS IO Priority",
+            category=CATEGORY_RAM,
+            risk=RiskLevel.MODERATE,
+            source="AtlasOS / Hone / ReviOS",
+            description="Pins Windows kernel drivers in physical RAM (DisablePagingExecutive=1, LargeSystemCache=0) and raises csrss.exe IO/CPU priority for instant frame delivery.",
+            tags=["brutal", "ram", "kernel", "csrss", "io", "latency"],
+            apply_actions=[
+                RegSet("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "DisablePagingExecutive", 1),
+                RegSet("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "LargeSystemCache", 0),
+                RegSet("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "ClearPageFileAtShutdown", 0),
+                RegSet("HKLM", r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\csrss.exe\PerfOptions", "CpuPriorityClass", 4),
+                RegSet("HKLM", r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\csrss.exe\PerfOptions", "IoPriority", 3),
+            ],
+            revert_actions=[
+                RegSet("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "DisablePagingExecutive", 0),
+                RegDelete("HKLM", r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\csrss.exe\PerfOptions", "CpuPriorityClass"),
+                RegDelete("HKLM", r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\csrss.exe\PerfOptions", "IoPriority"),
+            ],
+        ),
+        Tweak(
+            id="ram_brutal_disable_compression",
+            name="BRUTAL: Disable Windows RAM Compression (Zero CPU Compression Spikes)",
+            category=CATEGORY_RAM,
+            risk=RiskLevel.MODERATE,
+            source="ISLC / ReviOS / MemReduct",
+            description="Disables MMAgent Memory Compression so Windows stops burning Ryzen CPU cycles compressing RAM pages mid-game (recommended on 16 GB+ systems).",
+            tags=["brutal", "ram", "compression", "mmagent", "cpu"],
+            apply_actions=[
+                Cmd('powershell -NoProfile -Command "Disable-MMAgent -mc -ErrorAction SilentlyContinue"'),
+            ],
+            revert_actions=[
+                Cmd('powershell -NoProfile -Command "Enable-MMAgent -mc -ErrorAction SilentlyContinue"'),
+            ],
+        ),
     ]

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Cpu,
-  Database,
   Gamepad2,
   Gauge,
   Globe,
@@ -32,6 +31,7 @@ import { WingetPage } from "./pages/WingetPage";
 import type {
   CatalogData,
   HealthScoreData,
+  MemoryModeState,
   PageId,
   PresetItem,
   SystemSnapshot,
@@ -41,16 +41,16 @@ import type {
 
 const NAV_GROUPS = [
   {
-    label: "Overview",
+    label: "Control",
     items: [
-      { id: "dashboard" as PageId, label: "Dashboard", icon: LayoutDashboard },
-      { id: "ram" as PageId, label: "RAM Optimizer", icon: MemoryStick },
-      { id: "games" as PageId, label: "Game & Roblox", icon: Gamepad2 },
-      { id: "booster" as PageId, label: "Booster & Timer", icon: Zap },
+      { id: "dashboard" as PageId, label: "Overview", icon: LayoutDashboard },
+      { id: "ram" as PageId, label: "Memory Modes", icon: MemoryStick },
+      { id: "games" as PageId, label: "Roblox & Games", icon: Gamepad2 },
+      { id: "booster" as PageId, label: "Booster & 0.5ms", icon: Zap },
     ],
   },
   {
-    label: "System Tweaks",
+    label: "Tweaks",
     items: [
       { id: "cat_cpu" as PageId, label: "CPU & Power", icon: Cpu, cat: "CPU & Power" },
       { id: "cat_gpu" as PageId, label: "GPU & Gaming", icon: Gauge, cat: "GPU & Gaming" },
@@ -61,7 +61,7 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: "Utilities",
+    label: "Tools",
     items: [
       { id: "winget" as PageId, label: "Winget Apps", icon: Package },
       { id: "sensors" as PageId, label: "Hardware Sensors", icon: Activity },
@@ -72,16 +72,15 @@ const NAV_GROUPS = [
 ];
 
 const CAT_SUBTITLES: Record<string, string> = {
-  "CPU & Power": "AMD Ryzen / Intel scheduler, Ultimate Performance power plan, core parking & laptop battery tweaks",
-  "GPU & Gaming": "HAGS, MPO, DirectX shader cache, Game Mode, AMD Radeon 660M & NVIDIA/Intel low-latency tuning",
+  "CPU & Power": "Brutal BCDEdit latency, Spectre mitigations toggle, Ryzen 5 6600H power & 1000Hz HID queue",
+  "GPU & Gaming": "Radeon 660M RDNA2 ULPS/ASPM/MPO fixes, HAGS, MMCSS Gaming & Roblox FFlags",
   "Network & DNS": "TCP/IP stack, Nagle's algorithm, NIC power saving, Gaming DNS switcher & latency tester",
   "Privacy & Debloat": "Telemetry opt-out, Copilot/Recall removal, hosts ad/telemetry blocker & UWP AppX debloater",
-  "RAM & Storage": "Memory compression, NTFS last-access, NVMe/SSD TRIM & pagefile responsiveness",
-  "Services & System": "Win11Debloat & Sophia Script UI polish, Taskbar End Task, Lock Screen Ads off & safe service tuning",
+  "RAM & Storage": "Kernel RAM pinning, CSRSS IO priority, RAM compression toggle, NTFS & NVMe TRIM",
+  "Services & System": "Win11Debloat & Sophia Script UI polish, Taskbar End Task, Lock Screen Ads off & services",
 };
 
 export function App() {
-  // Separate ultra-lightweight HUD mode when loaded via #hud window
   if (typeof window !== "undefined" && window.location.hash === "#hud") {
     return <MiniHud />;
   }
@@ -96,6 +95,7 @@ export function App() {
   const [catalog, setCatalog] = useState<CatalogData | null>(null);
   const [health, setHealth] = useState<HealthScoreData | null>(null);
   const [tick, setTick] = useState<TelemetryTick | null>(null);
+  const [activeMemoryMode, setActiveMemoryMode] = useState<string>("balanced");
   const [cpuHistory, setCpuHistory] = useState<number[]>([]);
   const [ramHistory, setRamHistory] = useState<number[]>([]);
   const [logs, setLogs] = useState<string[]>([]);
@@ -125,7 +125,22 @@ export function App() {
     }
   }, []);
 
-  // Initial bootstrap + backend log listener + background update check
+  const handleSelectMemoryMode = useCallback(
+    async (modeId: string) => {
+      try {
+        const res = await rpcCall<MemoryModeState>("set_memory_mode", {
+          mode: modeId,
+          dry_run: dryRun,
+        });
+        setActiveMemoryMode(res.mode);
+        notify("success", `Memory Mode: ${modeId.replace("_", " ").toUpperCase()}`, res.message);
+      } catch (e) {
+        notify("error", "Memory mode switch failed", String(e));
+      }
+    },
+    [dryRun, notify]
+  );
+
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     onBackendLog((line) => {
@@ -136,26 +151,27 @@ export function App() {
 
     (async () => {
       try {
-        const [snap, cat, hlth] = await Promise.all([
+        const [snap, cat, hlth, mm] = await Promise.all([
           rpcCall<SystemSnapshot>("get_snapshot"),
           rpcCall<CatalogData>("get_catalog"),
           rpcCall<HealthScoreData>("get_health_score"),
+          rpcCall<MemoryModeState>("get_memory_mode"),
         ]);
         setSnapshot(snap);
         setCatalog(cat);
         setHealth(hlth);
+        if (mm?.mode) setActiveMemoryMode(mm.mode);
       } catch (e) {
         notify("error", "Backend connection failed", String(e));
       }
 
-      // Silent background update check
       try {
         const upd = await rpcCall<{ update: { latest_version: string } | null }>("check_update");
         if (upd?.update?.latest_version) {
           setUpdateAvailable(upd.update.latest_version);
         }
       } catch {
-        // offline or rate limited
+        // offline
       }
     })();
 
@@ -164,7 +180,6 @@ export function App() {
     };
   }, [notify]);
 
-  // 1.5s live telemetry polling
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -172,6 +187,7 @@ export function App() {
         const t = await rpcCall<TelemetryTick>("get_telemetry_tick");
         if (!alive) return;
         setTick(t);
+        if (t.memory_mode) setActiveMemoryMode(t.memory_mode);
         setCpuHistory((prev) => [...prev.slice(-29), t.cpu_percent]);
         setRamHistory((prev) => [...prev.slice(-29), t.ram_percent]);
       } catch {
@@ -228,9 +244,9 @@ export function App() {
   }, [page]);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0B0C0E] text-[#F1F5F9] overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-[#09090B] text-[#FAFAFA] overflow-hidden">
       <Titlebar
-        version={snapshot?.version || "3.0.0"}
+        version={snapshot?.version || "3.1.0"}
         isAdmin={snapshot?.is_admin ?? true}
         dryRun={dryRun}
         onToggleDryRun={() => {
@@ -248,12 +264,12 @@ export function App() {
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Sidebar */}
-        <aside className="w-[224px] shrink-0 bg-[#0F1115] border-r border-[#1E222B] flex flex-col justify-between overflow-y-auto py-3 px-2.5">
-          <nav className="space-y-4">
+        {/* Refined Monochrome Sidebar */}
+        <aside className="w-[216px] shrink-0 bg-[#0C0C0E] border-r border-white/[0.07] flex flex-col justify-between overflow-y-auto py-4 px-2.5">
+          <nav className="space-y-5">
             {NAV_GROUPS.map((group) => (
               <div key={group.label}>
-                <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-500">
                   {group.label}
                 </div>
                 <div className="space-y-0.5">
@@ -267,13 +283,16 @@ export function App() {
                           setSearchQuery("");
                           setPage(item.id);
                         }}
-                        className={`w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                        className={`relative w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12px] font-medium cursor-pointer ${
                           active
-                            ? "bg-[#19202C] text-[#F8FAFC] border border-[#38BDF8]/30"
-                            : "text-[#94A3B8] hover:text-[#E2E8F0] hover:bg-[#151820] border border-transparent"
+                            ? "bg-white/[0.08] text-white"
+                            : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.035]"
                         }`}
                       >
-                        <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? "text-[#38BDF8]" : "text-[#64748B]"}`} />
+                        {active && (
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-white" />
+                        )}
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? "text-white" : "text-zinc-500"}`} />
                         <span className="truncate">{item.label}</span>
                       </button>
                     );
@@ -284,28 +303,25 @@ export function App() {
           </nav>
 
           {/* Compact Footer Telemetry */}
-          <div className="mt-4 pt-3 border-t border-[#1E222B] px-2 space-y-1 text-[11px] mono-num text-[#64748B]">
+          <div className="mt-4 pt-3 border-t border-white/[0.07] px-2 space-y-1 text-[11px] mono-num text-zinc-500">
             <div className="flex items-center justify-between">
               <span>CPU</span>
-              <span className="text-[#CBD5E1]">{tick ? `${tick.cpu_percent.toFixed(0)}%` : "--"}</span>
+              <span className="text-zinc-200">{tick ? `${tick.cpu_percent.toFixed(0)}%` : "--"}</span>
             </div>
             <div className="flex items-center justify-between">
               <span>RAM</span>
-              <span className="text-[#4ADE80]">{tick ? `${tick.ram_percent.toFixed(0)}%` : "--"}</span>
+              <span className="text-emerald-400">{tick ? `${tick.ram_percent.toFixed(0)}%` : "--"}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span>ENGINE</span>
-              <span className="text-[#38BDF8] inline-flex items-center gap-1">
-                <Database className="w-2.5 h-2.5" />
-                Nuitka 3.11
-              </span>
+              <span>MEM</span>
+              <span className="text-zinc-300 uppercase text-[10px]">{activeMemoryMode.replace("_", " ")}</span>
             </div>
           </div>
         </aside>
 
-        {/* Workspace */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-5">
+        {/* Main Workspace */}
+        <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#09090B]">
+          <div className="flex-1 overflow-y-auto px-6 py-6">
             {searchQuery.trim() ? (
               <TweakCategoryView
                 category={`Search: "${searchQuery}"`}
@@ -322,13 +338,22 @@ export function App() {
                 ramHistory={ramHistory}
                 health={health}
                 presets={presetsList}
+                memoryModes={catalog?.memory_modes || []}
+                activeMemoryMode={activeMemoryMode}
+                onSelectMemoryMode={handleSelectMemoryMode}
                 dryRun={dryRun}
                 onRefreshHealth={refreshHealth}
                 onNavigate={setPage}
                 onNotify={notify}
               />
             ) : page === "ram" ? (
-              <RamPage dryRun={dryRun} onNotify={notify} />
+              <RamPage
+                memoryModes={catalog?.memory_modes || []}
+                activeMemoryMode={activeMemoryMode}
+                onSelectMemoryMode={handleSelectMemoryMode}
+                dryRun={dryRun}
+                onNotify={notify}
+              />
             ) : page === "games" ? (
               <GameProfilesPage
                 robloxProfiles={catalog?.roblox_profiles || []}
@@ -354,7 +379,7 @@ export function App() {
               />
             ) : page === "backup" ? (
               <BackupUpdatesPage
-                version={snapshot?.version || "3.0.0"}
+                version={snapshot?.version || "3.1.0"}
                 dryRun={dryRun}
                 onNotify={notify}
               />
@@ -372,27 +397,27 @@ export function App() {
 
           {/* Collapsible Live Log Drawer */}
           {consoleOpen && (
-            <div className="h-44 shrink-0 border-t border-[#1E222B] bg-[#090A0C] flex flex-col">
-              <div className="h-7 px-3 border-b border-[#1A1E26] flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-[#94A3B8]">Live Engine Output ({logs.length})</span>
-                <div className="flex items-center gap-2">
+            <div className="h-44 shrink-0 border-t border-white/[0.08] bg-[#060608] flex flex-col">
+              <div className="h-7 px-3.5 border-b border-white/[0.06] flex items-center justify-between text-[11px]">
+                <span className="font-medium text-zinc-400">Engine Output ({logs.length})</span>
+                <div className="flex items-center gap-2.5">
                   <button
                     onClick={() => setLogs([])}
-                    className="text-[#64748B] hover:text-[#E2E8F0] cursor-pointer"
+                    className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
                   >
                     Clear
                   </button>
                   <button
                     onClick={() => setConsoleOpen(false)}
-                    className="text-[#64748B] hover:text-[#E2E8F0] cursor-pointer"
+                    className="text-zinc-500 hover:text-zinc-200 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-              <div className="flex-1 overflow-y-auto p-2.5 mono-num text-[11px] text-[#94A3B8] space-y-0.5 selectable">
+              <div className="flex-1 overflow-y-auto p-3 mono-num text-[11px] text-zinc-400 space-y-0.5 selectable">
                 {logs.length === 0 ? (
-                  <div className="text-[#475569]">Waiting for backend operations...</div>
+                  <div className="text-zinc-600">Waiting for engine events...</div>
                 ) : (
                   logs.map((line, i) => (
                     <div key={i} className="leading-snug break-all">
@@ -410,21 +435,24 @@ export function App() {
       {/* Floating Toasts */}
       <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm pointer-events-none">
         {toasts.map((t) => {
-          const border =
+          const dot =
             t.type === "success"
-              ? "border-[#22C55E]/40"
+              ? "bg-emerald-400"
               : t.type === "error"
-              ? "border-[#EF4444]/40"
+              ? "bg-rose-400"
               : t.type === "warning"
-              ? "border-[#F59E0B]/40"
-              : "border-[#38BDF8]/40";
+              ? "bg-amber-400"
+              : "bg-white";
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto px-3.5 py-2.5 rounded-lg bg-[#14171D]/95 border ${border} shadow-lg`}
+              className="pointer-events-auto px-3.5 py-2.5 rounded-lg bg-[#141417]/95 border border-white/[0.12] shadow-2xl flex items-start gap-2.5"
             >
-              <div className="text-[12px] font-semibold text-[#F8FAFC]">{t.title}</div>
-              {t.detail && <div className="text-[11px] text-[#94A3B8] mt-0.5">{t.detail}</div>}
+              <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${dot}`} />
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-white">{t.title}</div>
+                {t.detail && <div className="text-[11px] text-zinc-400 mt-0.5">{t.detail}</div>}
+              </div>
             </div>
           );
         })}

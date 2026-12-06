@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Globe, Play, RotateCcw, Shield, Trash2, Wifi } from "lucide-react";
+import { Globe, Play, RotateCcw, Shield, Trash2, Wifi } from "lucide-react";
 import { rpcCall } from "../api/rpc";
 import type { DnsPreset, TweakItem } from "../types";
 
@@ -32,11 +32,9 @@ export function TweakCategoryView({
   const [riskFilter, setRiskFilter] = useState<"all" | "safe" | "moderate" | "advanced">("all");
   const [busy, setBusy] = useState(false);
 
-  // Network DNS + Ping extras
   const [pingResults, setPingResults] = useState<{ label: string; host: string; latency: string }[]>([]);
   const [pinging, setPinging] = useState(false);
 
-  // Privacy AppX extras
   const [appxList, setAppxList] = useState<AppxEntry[]>([]);
   const [selectedAppx, setSelectedAppx] = useState<Set<string>>(new Set());
   const [loadingAppx, setLoadingAppx] = useState(false);
@@ -62,7 +60,7 @@ export function TweakCategoryView({
   const runAction = async (revert: boolean) => {
     const ids = Array.from(selected);
     if (ids.length === 0) {
-      onNotify("warning", "No tweaks selected", "Select at least one tweak first.");
+      onNotify("warning", "No tweaks selected", "Toggle at least one tweak first.");
       return;
     }
     setBusy(true);
@@ -143,26 +141,24 @@ export function TweakCategoryView({
   };
 
   const riskBadge = (risk: TweakItem["risk"]) => {
-    if (risk === "safe")
-      return "bg-[#22C55E]/10 text-[#4ADE80] border-[#22C55E]/25";
-    if (risk === "moderate")
-      return "bg-[#F59E0B]/10 text-[#FBBF24] border-[#F59E0B]/25";
-    return "bg-[#EF4444]/10 text-[#F87171] border-[#EF4444]/25";
+    if (risk === "safe") return "bg-emerald-500/10 text-emerald-400";
+    if (risk === "moderate") return "bg-amber-500/10 text-amber-400";
+    return "bg-rose-500/15 text-rose-400";
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E222B]">
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-white/[0.08]">
         <div>
-          <h1 className="text-[18px] font-semibold tracking-tight text-[#F8FAFC]">{category}</h1>
-          <p className="text-[12px] text-[#94A3B8] mt-0.5">{subtitle}</p>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-white">{category}</h1>
+          <p className="text-[12px] text-zinc-400 mt-0.5">{subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => runAction(true)}
             disabled={busy || selected.size === 0}
-            className="h-8 px-3 rounded bg-[#14171D] border border-[#262C38] hover:border-[#3B4458] text-[12px] font-medium text-[#CBD5E1] inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[12px] font-medium text-zinc-200 inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Revert ({selected.size})
@@ -170,29 +166,29 @@ export function TweakCategoryView({
           <button
             onClick={() => runAction(false)}
             disabled={busy || selected.size === 0}
-            className="h-8 px-3.5 rounded bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#081018] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="h-8 px-3.5 rounded-lg bg-white hover:bg-zinc-200 text-[#09090B] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            Apply Selected ({selected.size})
+            Apply ({selected.size})
           </button>
         </div>
       </div>
 
-      {/* DNS Switcher Bar (Network & DNS only) */}
+      {/* DNS Switcher Bar */}
       {category === "Network & DNS" && dnsPresets && dnsPresets.length > 0 && (
-        <div className="rounded-lg bg-[#14171D] border border-[#1E222B] p-3.5 space-y-3">
+        <div className="rounded-xl bg-[#111114] border border-white/[0.07] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[#38BDF8]" />
-              <span className="text-[13px] font-medium text-[#F1F5F9]">One-Click Gaming DNS Switcher</span>
+              <Globe className="w-4 h-4 text-zinc-300" />
+              <span className="text-[13px] font-semibold text-white">One-Click Gaming DNS</span>
             </div>
             <button
               onClick={handleRunPing}
               disabled={pinging}
-              className="h-7 px-2.5 rounded bg-[#1B202A] border border-[#2A3140] text-[11px] font-medium text-[#CBD5E1] hover:border-[#38BDF8]/50 inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[11px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Wifi className="w-3 h-3 text-[#38BDF8]" />
-              {pinging ? "Testing Ping..." : "Test Latency"}
+              <Wifi className="w-3 h-3 text-emerald-400" />
+              {pinging ? "Testing..." : "Test Latency"}
             </button>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -201,10 +197,10 @@ export function TweakCategoryView({
                 key={d.key}
                 disabled={busy}
                 onClick={() => handleApplyDns(d.key, d.name)}
-                className="text-left p-2.5 rounded bg-[#0F1115] border border-[#232834] hover:border-[#38BDF8]/50 transition-colors cursor-pointer"
+                className="text-left p-2.5 rounded-lg bg-white/[0.02] hover:bg-white/[0.06] border border-white/[0.06] cursor-pointer"
               >
-                <div className="text-[12px] font-medium text-[#F1F5F9] truncate">{d.name}</div>
-                <div className="mono-num text-[11px] text-[#64748B] mt-0.5">
+                <div className="text-[12px] font-medium text-white truncate">{d.name}</div>
+                <div className="mono-num text-[11px] text-zinc-500 mt-0.5">
                   {d.primary} / {d.secondary}
                 </div>
               </button>
@@ -215,10 +211,10 @@ export function TweakCategoryView({
               {pingResults.map((p) => (
                 <div
                   key={p.host}
-                  className="px-2.5 py-1 rounded bg-[#0F1115] border border-[#1E222B] text-[11px] flex items-center gap-2"
+                  className="px-2.5 py-1 rounded-md bg-white/[0.03] border border-white/[0.06] text-[11px] flex items-center gap-2"
                 >
-                  <span className="text-[#94A3B8]">{p.label}</span>
-                  <span className="mono-num font-semibold text-[#38BDF8]">{p.latency}</span>
+                  <span className="text-zinc-400">{p.label}</span>
+                  <span className="mono-num font-semibold text-emerald-400">{p.latency}</span>
                 </div>
               ))}
             </div>
@@ -226,27 +222,27 @@ export function TweakCategoryView({
         </div>
       )}
 
-      {/* AppX Bloatware Remover (Privacy & Debloat only) */}
+      {/* AppX Bloatware Remover */}
       {category === "Privacy & Debloat" && (
-        <div className="rounded-lg bg-[#14171D] border border-[#1E222B] p-3.5 space-y-3">
+        <div className="rounded-xl bg-[#111114] border border-white/[0.07] p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-[#38BDF8]" />
-              <span className="text-[13px] font-medium text-[#F1F5F9]">UWP / AppX Bloatware Remover</span>
+              <Shield className="w-4 h-4 text-zinc-300" />
+              <span className="text-[13px] font-semibold text-white">UWP / AppX Bloatware Remover</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={handleDetectAppx}
                 disabled={loadingAppx}
-                className="h-7 px-2.5 rounded bg-[#1B202A] border border-[#2A3140] text-[11px] font-medium text-[#CBD5E1] hover:border-[#38BDF8]/50 cursor-pointer"
+                className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-[11px] font-medium text-zinc-200 cursor-pointer"
               >
-                {loadingAppx ? "Scanning..." : "Scan Installed Bloatware"}
+                {loadingAppx ? "Scanning..." : "Scan Bloatware"}
               </button>
               {appxList.length > 0 && (
                 <button
                   onClick={handleRemoveAppx}
                   disabled={busy || selectedAppx.size === 0}
-                  className="h-7 px-2.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-[11px] font-medium text-[#F87171] hover:bg-[#EF4444]/25 inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded-md bg-rose-500/15 border border-rose-500/35 text-[11px] font-medium text-rose-300 hover:bg-rose-500/25 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3" />
                   Remove ({selectedAppx.size})
@@ -269,14 +265,18 @@ export function TweakCategoryView({
                         return n;
                       })
                     }
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded text-left text-[11px] border cursor-pointer ${
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-left text-[11px] border cursor-pointer ${
                       checked
-                        ? "bg-[#38BDF8]/10 border-[#38BDF8]/40 text-[#F1F5F9]"
-                        : "bg-[#0F1115] border-[#1E222B] text-[#94A3B8]"
+                        ? "bg-white text-[#09090B] border-white font-medium"
+                        : "bg-white/[0.02] border-white/[0.06] text-zinc-400"
                     }`}
                   >
                     <span className="truncate">{a.label}</span>
-                    <span className={`text-[9px] ml-2 ${a.installed ? "text-[#FBBF24]" : "text-[#475569]"}`}>
+                    <span
+                      className={`text-[9px] ml-2 ${
+                        checked ? "text-zinc-700" : a.installed ? "text-amber-400" : "text-zinc-600"
+                      }`}
+                    >
                       {a.installed ? "INSTALLED" : "ABSENT"}
                     </span>
                   </button>
@@ -287,85 +287,88 @@ export function TweakCategoryView({
         </div>
       )}
 
-      {/* Filter & Bulk Select Toolbar */}
+      {/* Segmented Filter & Bulk Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+        <div className="inline-flex p-0.5 rounded-lg bg-[#111114] border border-white/[0.07]">
           {(["all", "safe", "moderate", "advanced"] as const).map((r) => (
             <button
               key={r}
               onClick={() => setRiskFilter(r)}
-              className={`h-7 px-2.5 rounded text-[11px] font-medium capitalize border transition-colors cursor-pointer ${
+              className={`h-7 px-3 rounded-md text-[11px] font-medium capitalize cursor-pointer ${
                 riskFilter === r
-                  ? "bg-[#1C2230] border-[#38BDF8]/50 text-[#F8FAFC]"
-                  : "bg-[#111318] border-[#1E222B] text-[#94A3B8] hover:text-[#E2E8F0]"
+                  ? "bg-white text-[#09090B]"
+                  : "text-zinc-400 hover:text-white"
               }`}
             >
               {r}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 text-[11px]">
+        <div className="flex items-center gap-2.5 text-[11px]">
           <button
             onClick={() => setSelected(new Set(tweaks.filter((t) => t.risk === "safe").map((t) => t.id)))}
-            className="text-[#94A3B8] hover:text-[#38BDF8] cursor-pointer"
+            className="text-zinc-400 hover:text-white cursor-pointer"
           >
             Select Safe
           </button>
-          <span className="text-[#334155]">/</span>
+          <span className="text-zinc-700">/</span>
           <button
             onClick={() => setSelected(new Set(tweaks.map((t) => t.id)))}
-            className="text-[#94A3B8] hover:text-[#38BDF8] cursor-pointer"
+            className="text-zinc-400 hover:text-white cursor-pointer"
           >
             Select All
           </button>
-          <span className="text-[#334155]">/</span>
+          <span className="text-zinc-700">/</span>
           <button
             onClick={() => setSelected(new Set())}
-            className="text-[#94A3B8] hover:text-[#F87171] cursor-pointer"
+            className="text-zinc-400 hover:text-rose-400 cursor-pointer"
           >
             Clear
           </button>
         </div>
       </div>
 
-      {/* Tweak List */}
-      <div className="space-y-1.5">
+      {/* Hairline-Divided Tweak Rows with Tactile Sliding Switches */}
+      <div className="rounded-xl bg-[#111114] border border-white/[0.07] divide-y divide-white/[0.06] overflow-hidden">
         {filtered.map((t) => {
           const isChecked = selected.has(t.id);
+          const isBrutal = t.name.startsWith("BRUTAL:");
           return (
             <div
               key={t.id}
               onClick={() => toggleId(t.id)}
-              className={`p-3 rounded-lg border transition-colors cursor-pointer flex items-start gap-3 ${
-                isChecked
-                  ? "bg-[#151922] border-[#38BDF8]/40"
-                  : "bg-[#111318] border-[#1E222B] hover:border-[#2B3140]"
+              className={`px-4 py-3.5 transition-colors cursor-pointer flex items-center justify-between gap-4 hover:bg-white/[0.025] ${
+                isChecked ? "bg-white/[0.02]" : ""
               }`}
             >
-              <div
-                className={`w-4 h-4 mt-0.5 rounded-xs border flex items-center justify-center shrink-0 transition-colors ${
-                  isChecked
-                    ? "bg-[#38BDF8] border-[#38BDF8] text-[#081018]"
-                    : "bg-[#0B0C0E] border-[#333B4D]"
-                }`}
-              >
-                {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
-              </div>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-medium text-[#F1F5F9]">{t.name}</span>
+                  <span className="text-[13px] font-medium text-white">{t.name}</span>
                   <span
-                    className={`text-[10px] font-medium uppercase px-1.5 py-0.5 rounded border ${riskBadge(t.risk)}`}
+                    className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${riskBadge(
+                      t.risk
+                    )}`}
                   >
-                    {t.risk}
+                    {isBrutal ? "BRUTAL" : t.risk}
                   </span>
                   {t.source && (
-                    <span className="text-[10px] text-[#64748B] bg-[#0F1115] border border-[#1E222B] px-1.5 py-0.5 rounded">
-                      {t.source}
-                    </span>
+                    <span className="text-[10px] text-zinc-500">{t.source}</span>
                   )}
                 </div>
-                <p className="text-[12px] text-[#94A3B8] mt-1 leading-relaxed">{t.description}</p>
+                <p className="text-[12px] text-zinc-400 leading-relaxed">{t.description}</p>
+              </div>
+
+              {/* Tactile Toggle Switch */}
+              <div
+                className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                  isChecked ? "bg-white" : "bg-white/[0.12]"
+                }`}
+              >
+                <div
+                  className={`w-4 h-4 rounded-full transition-transform ${
+                    isChecked ? "translate-x-4 bg-[#09090B]" : "translate-x-0 bg-zinc-400"
+                  }`}
+                />
               </div>
             </div>
           );

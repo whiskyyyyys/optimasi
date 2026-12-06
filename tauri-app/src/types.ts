@@ -14,10 +14,29 @@ export interface TweakItem {
 export interface PresetItem {
   id: string;
   name: string;
-  subtitle: string;
+  description: string;
+  subtitle?: string;
   badge?: string;
   recommended_for?: string;
   tweak_ids: string[];
+}
+
+export interface MemoryModeItem {
+  id: string;
+  name: string;
+  source: string;
+  badge: string;
+  threshold_percent: number;
+  interval_sec: number;
+  description: string;
+}
+
+export interface MemoryModeState {
+  mode: string;
+  auto_clean_count: number;
+  total_freed_mb: number;
+  last_clean_msg: string;
+  message?: string;
 }
 
 export interface DnsPreset {
@@ -64,6 +83,7 @@ export interface CatalogData {
   roblox_profiles: RobloxProfile[];
   recommended_games: RecommendedGame[];
   junk_categories: JunkCategoryMeta[];
+  memory_modes: MemoryModeItem[];
 }
 
 export interface TelemetryTick {
@@ -80,6 +100,7 @@ export interface TelemetryTick {
   timer_current_ms: number;
   timer_active: boolean;
   boost_active: boolean;
+  memory_mode?: string;
 }
 
 export interface SystemSnapshot {

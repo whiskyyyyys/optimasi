@@ -3,12 +3,13 @@
 @layer base {
   :root {
     color-scheme: dark;
-    font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   * {
     box-sizing: border-box;
-    border-color: #1E222B;
+    border-color: rgba(255, 255, 255, 0.08);
   }
 
   html,
@@ -17,9 +18,10 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0B0C0E;
-    color: #F1F5F9;
+    background-color: #09090B;
+    color: #FAFAFA;
     user-select: none;
+    -webkit-font-smoothing: antialiased;
   }
 
   .selectable {
@@ -30,22 +32,30 @@
     font-variant-numeric: tabular-nums;
     font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
   }
+
+  button {
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.985);
+  }
 }
 
-/* Swiss-industrial hairline scrollbar */
+/* Minimal hairline scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #232834;
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #333B4D;
+  background: rgba(255, 255, 255, 0.24);
 }
 
 /* HUD transparent window mode */

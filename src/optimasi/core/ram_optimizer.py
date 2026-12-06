@@ -233,3 +233,126 @@ def clean_ram_deep(
         "is_admin": admin_ok,
         "summary": summary,
     }
+
+
+MEMORY_MODES: list[dict[str, Any]] = [
+    {
+        "id": "balanced",
+        "name": "Balanced Default",
+        "source": "Windows Native",
+        "badge": "SAFE",
+        "threshold_percent": 90,
+        "interval_sec": 0,
+        "description": "Menjaga Standby Cache tetap hangat untuk buka aplikasi cepat. Tidak ada auto-purge agresif di background.",
+    },
+    {
+        "id": "gaming_islc",
+        "name": "Gaming ISLC Auto-Purge",
+        "source": "Wagnardsoft ISLC",
+        "badge": "GAMING",
+        "threshold_percent": 78,
+        "interval_sec": 5,
+        "description": "Memantau RAM tiap 5 detik: otomatis membersihkan Standby List saat RAM > 78% atau Free RAM < 2 GB agar game Roblox/Valorant bebas stutter.",
+    },
+    {
+        "id": "memreduct_brutal",
+        "name": "MemReduct Brutal 6-Stage",
+        "source": "henrypp/memreduct",
+        "badge": "BRUTAL",
+        "threshold_percent": 72,
+        "interval_sec": 90,
+        "description": "Pembersihan kernel NT 6-tahap (Working Sets + Modified List + Standby + Low-Prio Standby + Combine Physical Pages + File Cache) otomatis tiap 90 detik atau RAM > 72%.",
+    },
+    {
+        "id": "ultra_lean",
+        "name": "Ultra-Lean 16GB iGPU",
+        "source": "ADVAN 1701 / Radeon 660M",
+        "badge": "LAPTOP",
+        "threshold_percent": 70,
+        "interval_sec": 20,
+        "description": "Khusus laptop 16 GB RAM dengan VRAM shared 2 GB (13.75 GB usable): rutin trim proses idle & low-priority standby tanpa mengganggu game utama.",
+    },
+]
+
+
+def _nt_memory_list_cmd(command_id: int) -> bool:
+    """Invoke NtSetSystemInformation(SystemMemoryListInformation=80, command_id)."""
+    try:
+        _enable_privilege("SeProfileSingleProcessPrivilege")
+        ntdll = ctypes.windll.ntdll
+        cmd = ctypes.c_uint32(command_id)
+        status = ntdll.NtSetSystemInformation(80, ctypes.byref(cmd), ctypes.sizeof(cmd))
+        return status == 0
+    except Exception:
+        return False
+
+
+def _nt_combine_memory_lists() -> bool:
+    """Invoke NtSetSystemInformation(SystemCombinePhysicalMemoryInformation=130) ala MemReduct."""
+    try:
+        _enable_privilege("SeProfileSingleProcessPrivilege")
+        class _CombineEx(ctypes.Structure):
+            _fields_ = [
+                ("Handle", ctypes.c_void_p),
+                ("PagesCombined", ctypes.c_size_t),
+                ("Flags", ctypes.c_uint32),
+            ]
+        info = _CombineEx(None, 0, 0)
+        status = ctypes.windll.ntdll.NtSetSystemInformation(130, ctypes.byref(info), ctypes.sizeof(info))
+        return status == 0
+    except Exception:
+        return False
+
+
+def memreduct_brutal_clean(
+    dry_run: bool = False,
+    log_cb: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Run full 6-stage MemReduct-style kernel memory clean (Working Sets, Modified, Standby, Low-Prio, Combine, File Cache)."""
+    def log(msg: str) -> None:
+        if log_cb:
+            log_cb(msg)
+
+    before_avail_mb = round(psutil.virtual_memory().available / (1024 * 1024), 1)
+    stages_ok: list[str] = []
+
+    if dry_run:
+        summary = "[DRY-RUN] Simulasi MemReduct Brutal 6-Stage Clean (WorkingSets + Modified + Standby + LowPrio + Combine + FileCache)."
+        log(summary)
+        return {
+            "before_avail_mb": before_avail_mb,
+            "after_avail_mb": before_avail_mb,
+            "freed_mb": 0.0,
+            "stages": ["dry_run"],
+            "summary": summary,
+        }
+
+    trimmed, _ = trim_ram_working_sets(dry_run=False, log_cb=None)
+    if trimmed > 0:
+        stages_ok.append(f"WorkingSets({trimmed})")
+
+    if _nt_memory_list_cmd(2):  # MemoryEmptyWorkingSets
+        stages_ok.append("KernelWorkingSets")
+    if _nt_memory_list_cmd(3):  # MemoryFlushModifiedList
+        stages_ok.append("ModifiedList")
+    if _nt_memory_list_cmd(5):  # MemoryPurgeLowPriorityStandbyList
+        stages_ok.append("LowPrioStandby")
+    if _nt_memory_list_cmd(4):  # MemoryPurgeStandbyList
+        stages_ok.append("StandbyList")
+    if _nt_combine_memory_lists():
+        stages_ok.append("CombinePages")
+    fc_ok, _ = flush_system_file_cache(dry_run=False)
+    if fc_ok:
+        stages_ok.append("FileCache")
+
+    after_avail_mb = round(psutil.virtual_memory().available / (1024 * 1024), 1)
+    freed_mb = round(max(0.0, after_avail_mb - before_avail_mb), 1)
+    summary = f"MemReduct Brutal selesai: +{freed_mb:.0f} MB lega ({', '.join(stages_ok) or 'completed'})."
+    log(summary)
+    return {
+        "before_avail_mb": before_avail_mb,
+        "after_avail_mb": after_avail_mb,
+        "freed_mb": freed_mb,
+        "stages": stages_ok,
+        "summary": summary,
+    }

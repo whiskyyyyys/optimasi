@@ -91,10 +91,10 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E222B]">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
         <div>
-          <h1 className="text-[18px] font-semibold text-[#F8FAFC]">Winget App Installer & Updater</h1>
-          <p className="text-[12px] text-[#94A3B8] mt-0.5">
+          <h1 className="text-[18px] font-semibold text-white">Winget App Installer & Updater</h1>
+          <p className="text-[12px] text-zinc-400 mt-0.5">
             WinUtil-style silent batch installer & one-click app updater powered by Microsoft Winget
           </p>
         </div>
@@ -102,7 +102,7 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
           <button
             onClick={handleScanUpgrades}
             disabled={scanningUpgrades || busy}
-            className="h-8 px-3 rounded bg-[#14171D] border border-[#262C38] hover:border-[#38BDF8]/50 text-[12px] font-medium text-[#CBD5E1] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded bg-[#111114] border border-white/[0.09] hover:border-white/25 text-[12px] font-medium text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${scanningUpgrades ? "animate-spin" : ""}`} />
             Check App Updates
@@ -110,7 +110,7 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
           <button
             onClick={handleUpgradeAll}
             disabled={busy}
-            className="h-8 px-3 rounded bg-[#1B202A] border border-[#2A3140] hover:border-[#22C55E]/50 text-[12px] font-medium text-[#4ADE80] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded bg-white/[0.05] border border-white/[0.1] hover:border-[#22C55E]/50 text-[12px] font-medium text-[#4ADE80] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <ArrowUpCircle className="w-3.5 h-3.5" />
             Upgrade All
@@ -118,7 +118,7 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
           <button
             onClick={handleInstall}
             disabled={busy || selected.size === 0}
-            className="h-8 px-3.5 rounded bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#081018] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="h-8 px-3.5 rounded bg-white hover:bg-zinc-200 text-[#09090B] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Install Selected ({selected.size})
@@ -128,20 +128,20 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
 
       {/* Outdated Apps List */}
       {upgrades.length > 0 && (
-        <div className="rounded-lg bg-[#14171D] border border-[#38BDF8]/35 p-3.5 space-y-2">
-          <div className="text-[13px] font-semibold text-[#F8FAFC]">
+        <div className="rounded-lg bg-[#111114] border border-white/[0.14] p-3.5 space-y-2">
+          <div className="text-[13px] font-semibold text-white">
             Available App Updates ({upgrades.length})
           </div>
-          <div className="max-h-40 overflow-y-auto divide-y divide-[#1E222B] text-[12px]">
+          <div className="max-h-40 overflow-y-auto divide-y divide-white/[0.06] text-[12px]">
             {upgrades.map((u) => (
               <div key={u.id} className="py-1.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="text-[#F1F5F9] font-medium">{u.name}</span>
-                  <span className="mono-num text-[11px] text-[#64748B] ml-2">{u.id}</span>
+                  <span className="text-zinc-100 font-medium">{u.name}</span>
+                  <span className="mono-num text-[11px] text-zinc-500 ml-2">{u.id}</span>
                 </div>
                 <div className="mono-num text-[11px] shrink-0">
-                  <span className="text-[#94A3B8]">{u.version}</span>
-                  <span className="text-[#64748B] mx-1.5">→</span>
+                  <span className="text-zinc-400">{u.version}</span>
+                  <span className="text-zinc-500 mx-1.5">→</span>
                   <span className="text-[#4ADE80] font-semibold">{u.available}</span>
                 </div>
               </div>
@@ -153,9 +153,9 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
       {/* Curated App Catalog */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {grouped.map(([cat, list]) => (
-          <div key={cat} className="rounded-lg bg-[#14171D] border border-[#1E222B] p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-              <Package className="w-3.5 h-3.5 text-[#38BDF8]" />
+          <div key={cat} className="rounded-lg bg-[#111114] border border-white/[0.07] p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-wider text-zinc-400">
+              <Package className="w-3.5 h-3.5 text-white" />
               {cat}
             </div>
             <div className="space-y-1.5">
@@ -167,22 +167,22 @@ export function WingetPage({ apps, dryRun, onNotify }: WingetPageProps) {
                     onClick={() => toggle(a.id)}
                     className={`p-2.5 rounded border flex items-start gap-2.5 cursor-pointer transition-colors ${
                       checked
-                        ? "bg-[#151D27] border-[#38BDF8]/45"
-                        : "bg-[#0F1115] border-[#1E222B] hover:border-[#2B3140]"
+                        ? "bg-white/[0.06] border-white/30"
+                        : "bg-white/[0.025] border-white/[0.07] hover:border-[#2B3140]"
                     }`}
                   >
                     <div
                       className={`w-4 h-4 mt-0.5 rounded-xs border flex items-center justify-center shrink-0 ${
                         checked
-                          ? "bg-[#38BDF8] border-[#38BDF8] text-[#081018]"
+                          ? "bg-white border-white text-[#09090B]"
                           : "bg-[#0B0C0E] border-[#333B4D]"
                       }`}
                     >
                       {checked && <Check className="w-3 h-3 stroke-[3]" />}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[12px] font-medium text-[#F1F5F9]">{a.name}</div>
-                      <div className="text-[11px] text-[#64748B] truncate">{a.description}</div>
+                      <div className="text-[12px] font-medium text-zinc-100">{a.name}</div>
+                      <div className="text-[11px] text-zinc-500 truncate">{a.description}</div>
                     </div>
                   </div>
                 );

@@ -87,30 +87,30 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
 
   return (
     <div className="space-y-5">
-      <div className="pb-3 border-b border-[#1E222B]">
-        <h1 className="text-[18px] font-semibold text-[#F8FAFC]">Game Booster, Thermal & Timer Resolution</h1>
-        <p className="text-[12px] text-[#94A3B8] mt-0.5">
+      <div className="pb-3 border-b border-white/[0.07]">
+        <h1 className="text-[18px] font-semibold text-white">Game Booster, Thermal & Timer Resolution</h1>
+        <p className="text-[12px] text-zinc-400 mt-0.5">
           Reversible session booster, laptop CPU thermal governor, and ISLC-style 0.50 ms kernel timer
         </p>
       </div>
 
       {/* Game Booster Card */}
-      <div className="rounded-lg bg-[#14171D] border border-[#1E222B] p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-lg bg-[#111114] border border-white/[0.07] p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-[#38BDF8]" />
-            <h2 className="text-[14px] font-semibold text-[#F8FAFC]">One-Click Game Booster</h2>
+            <Zap className="w-4 h-4 text-white" />
+            <h2 className="text-[14px] font-semibold text-white">One-Click Game Booster</h2>
             <span
               className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
                 activeBoost
                   ? "bg-[#22C55E]/10 border-[#22C55E]/30 text-[#4ADE80]"
-                  : "bg-[#181C24] border-[#262C38] text-[#94A3B8]"
+                  : "bg-white/[0.04] border-white/[0.09] text-zinc-400"
               }`}
             >
               {activeBoost ? "ACTIVE" : "STANDBY"}
             </span>
           </div>
-          <p className="text-[12px] text-[#94A3B8] max-w-xl">
+          <p className="text-[12px] text-zinc-400 max-w-xl">
             Temporarily switches to High Performance power plan, pauses non-essential background services
             (SysMain, Spooler, DiagTrack), and trims RAM working sets. One click restores everything.
           </p>
@@ -122,7 +122,7 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
           className={`h-9 px-4 rounded text-[12px] font-semibold inline-flex items-center gap-2 cursor-pointer ${
             activeBoost
               ? "bg-[#EF4444]/15 border border-[#EF4444]/40 text-[#F87171] hover:bg-[#EF4444]/25"
-              : "bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#081018]"
+              : "bg-white hover:bg-zinc-200 text-[#09090B]"
           }`}
         >
           <Power className="w-3.5 h-3.5" />
@@ -131,29 +131,29 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
       </div>
 
       {/* Windows Timer Resolution Controller (0.50 ms ISLC) */}
-      <div className="rounded-lg bg-[#14171D] border border-[#1E222B] p-4 space-y-3.5">
+      <div className="rounded-lg bg-[#111114] border border-white/[0.07] p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <Timer className="w-4 h-4 text-[#F59E0B]" />
-              <h2 className="text-[14px] font-semibold text-[#F8FAFC]">
+              <h2 className="text-[14px] font-semibold text-white">
                 Windows Timer Resolution Controller (ISLC / NtSetTimerResolution)
               </h2>
             </div>
-            <p className="text-[12px] text-[#94A3B8] mt-0.5">
+            <p className="text-[12px] text-zinc-400 mt-0.5">
               Lowers Windows kernel sleep granularity from 15.625 ms down to 0.50 ms for tighter frame pacing & lower input lag.
             </p>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => handleTimerToggle(true)}
-              className="h-8 px-3 rounded bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#081018] text-[12px] font-semibold cursor-pointer"
+              className="h-8 px-3 rounded bg-white hover:bg-zinc-200 text-[#09090B] text-[12px] font-semibold cursor-pointer"
             >
               Lock 0.50 ms
             </button>
             <button
               onClick={() => handleTimerToggle(false)}
-              className="h-8 px-3 rounded bg-[#1B202A] border border-[#2B3345] text-[#CBD5E1] text-[12px] font-medium hover:border-[#3B4458] cursor-pointer"
+              className="h-8 px-3 rounded bg-white/[0.05] border border-white/[0.1] text-zinc-300 text-[12px] font-medium hover:border-[#3B4458] cursor-pointer"
             >
               Restore Default
             </button>
@@ -161,21 +161,21 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          <div className="rounded bg-[#0F1115] border border-[#1E222B] p-3">
-            <div className="text-[10px] uppercase text-[#64748B]">Current Resolution</div>
-            <div className="mono-num text-[20px] font-semibold text-[#38BDF8] mt-0.5">
+          <div className="rounded bg-white/[0.025] border border-white/[0.07] p-3">
+            <div className="text-[10px] uppercase text-zinc-500">Current Resolution</div>
+            <div className="mono-num text-[20px] font-semibold text-white mt-0.5">
               {timer ? `${timer.current_ms.toFixed(3)} ms` : "--"}
             </div>
           </div>
-          <div className="rounded bg-[#0F1115] border border-[#1E222B] p-3">
-            <div className="text-[10px] uppercase text-[#64748B]">Hardware Finest</div>
+          <div className="rounded bg-white/[0.025] border border-white/[0.07] p-3">
+            <div className="text-[10px] uppercase text-zinc-500">Hardware Finest</div>
             <div className="mono-num text-[20px] font-semibold text-[#4ADE80] mt-0.5">
               {timer ? `${timer.finest_ms.toFixed(3)} ms` : "--"}
             </div>
           </div>
-          <div className="rounded bg-[#0F1115] border border-[#1E222B] p-3">
-            <div className="text-[10px] uppercase text-[#64748B]">Lock State</div>
-            <div className="mono-num text-[20px] font-semibold text-[#F8FAFC] mt-0.5">
+          <div className="rounded bg-white/[0.025] border border-white/[0.07] p-3">
+            <div className="text-[10px] uppercase text-zinc-500">Lock State</div>
+            <div className="mono-num text-[20px] font-semibold text-white mt-0.5">
               {timer?.high_res_active ? "LOCKED" : "DEFAULT"}
             </div>
           </div>
@@ -183,8 +183,8 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
       </div>
 
       {/* Laptop Thermal Modes */}
-      <div className="rounded-lg bg-[#14171D] border border-[#1E222B] p-4 space-y-3">
-        <h2 className="text-[14px] font-semibold text-[#F8FAFC]">Laptop CPU Thermal & Power Modes</h2>
+      <div className="rounded-lg bg-[#111114] border border-white/[0.07] p-4 space-y-3">
+        <h2 className="text-[14px] font-semibold text-white">Laptop CPU Thermal & Power Modes</h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[
             {
@@ -199,7 +199,7 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
               title: "Balanced Daily",
               desc: "Efficient Aggressive boost on AC, power-saving on battery. Ideal for coding & browsing.",
               icon: Gauge,
-              color: "text-[#38BDF8]",
+              color: "text-white",
             },
             {
               id: "performance" as const,
@@ -215,13 +215,13 @@ export function BoosterTimerPage({ boostActive, dryRun, onNotify }: BoosterTimer
                 key={m.id}
                 disabled={thermalBusy !== null}
                 onClick={() => handleThermal(m.id)}
-                className="text-left p-3.5 rounded-lg bg-[#0F1115] border border-[#232834] hover:border-[#38BDF8]/50 transition-colors cursor-pointer space-y-1.5"
+                className="text-left p-3.5 rounded-lg bg-white/[0.025] border border-white/[0.07] hover:border-white/25 transition-colors cursor-pointer space-y-1.5"
               >
                 <div className="flex items-center gap-2">
                   <Icon className={`w-4 h-4 ${m.color}`} />
-                  <span className="text-[13px] font-semibold text-[#F8FAFC]">{m.title}</span>
+                  <span className="text-[13px] font-semibold text-white">{m.title}</span>
                 </div>
-                <p className="text-[11px] text-[#94A3B8] leading-relaxed">{m.desc}</p>
+                <p className="text-[11px] text-zinc-400 leading-relaxed">{m.desc}</p>
               </button>
             );
           })}

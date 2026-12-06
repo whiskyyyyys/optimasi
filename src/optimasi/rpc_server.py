@@ -60,8 +60,10 @@ from optimasi.core.game_profiles import (
 )
 from optimasi.core.health_score import evaluate_optimization_score
 from optimasi.core.ram_optimizer import (
+    MEMORY_MODES,
     clean_ram_deep,
     get_memory_details,
+    memreduct_brutal_clean,
     purge_standby_list,
     trim_single_process,
 )
@@ -106,6 +108,71 @@ _BOOSTER = GameBooster()
 _NET_LOCK = threading.Lock()
 _LAST_NET: tuple[float, int, int] = (0.0, 0, 0)
 _LAST_UPDATE_INFO: UpdateInfo | None = None
+
+_MEM_STATE_LOCK = threading.Lock()
+_MEM_MODE_STATE: dict[str, Any] = {
+    "mode": str(load_settings().get("memory_mode", "balanced")),
+    "auto_clean_count": 0,
+    "total_freed_mb": 0.0,
+    "last_clean_msg": "",
+}
+_MEM_DAEMON_STARTED = False
+
+
+def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
+    """Background daemon that executes automatic RAM management for active Memory Mode."""
+    import psutil as _psutil
+
+    last_periodic = time.monotonic()
+    while True:
+        time.sleep(5.0)
+        with _MEM_STATE_LOCK:
+            mode = _MEM_MODE_STATE["mode"]
+        if mode == "balanced":
+            continue
+        try:
+            vm = _psutil.virtual_memory()
+            pct = vm.percent
+            avail_mb = vm.available / (1024 * 1024)
+            now = time.monotonic()
+            freed = 0.0
+            msg = ""
+
+            if mode == "gaming_islc":
+                if pct >= 78.0 or avail_mb < 2048.0:
+                    ok, s_msg = purge_standby_list(low_priority_only=False, dry_run=False)
+                    after_mb = _psutil.virtual_memory().available / (1024 * 1024)
+                    freed = round(max(0.0, after_mb - avail_mb), 1)
+                    if ok:
+                        msg = f"[ISLC Auto] Standby purged (+{freed:.0f} MB free)"
+            elif mode == "memreduct_brutal":
+                if pct >= 72.0 or (now - last_periodic) >= 90.0:
+                    last_periodic = now
+                    res = memreduct_brutal_clean(dry_run=False)
+                    freed = float(res.get("freed_mb", 0.0))
+                    msg = f"[MemReduct Auto] {res.get('summary', '')}"
+            elif mode == "ultra_lean":
+                if pct >= 70.0 or (now - last_periodic) >= 20.0:
+                    last_periodic = now
+                    res = clean_ram_deep(
+                        purge_standby=pct >= 72.0,
+                        trim_working_sets=True,
+                        flush_file_cache=False,
+                        dry_run=False,
+                    )
+                    freed = float(res.get("freed_mb", 0.0))
+                    msg = f"[Ultra-Lean Auto] {res.get('summary', '')}"
+
+            if msg:
+                with _MEM_STATE_LOCK:
+                    _MEM_MODE_STATE["auto_clean_count"] += 1
+                    _MEM_MODE_STATE["total_freed_mb"] = round(
+                        _MEM_MODE_STATE["total_freed_mb"] + freed, 1
+                    )
+                    _MEM_MODE_STATE["last_clean_msg"] = msg
+                emit_cb({"event": "log", "line": msg})
+        except Exception:
+            continue
 
 
 def _serialize_tweak(t: Tweak) -> dict[str, Any]:
@@ -167,6 +234,7 @@ def _get_telemetry_tick() -> dict[str, Any]:
         "timer_current_ms": timer.get("current_ms", 15.625),
         "timer_active": timer.get("high_res_active", False),
         "boost_active": _BOOSTER.active,
+        "memory_mode": _MEM_MODE_STATE["mode"],
     }
 
 
@@ -242,6 +310,7 @@ def handle_request(
                 {"key": c["key"], "label": c["label"], "desc": c.get("desc", "")}
                 for c in get_default_junk_categories()
             ],
+            "memory_modes": MEMORY_MODES,
         }
 
     if method == "run_tweaks":
@@ -266,12 +335,26 @@ def handle_request(
         summary = executor.run_tweaks(tweaks, revert=False)
         result = dataclasses.asdict(summary)
         # If ADVAN 1701 Roblox preset, also apply Roblox Smooth 120 FPS & game boost
-        if preset_id == "advan_roblox_gaming":
+        if preset_id in ("advan_roblox_gaming", "advan_1701_brutal"):
             ok_rb, msg_rb = apply_roblox_fflags("smooth_660m", dry_run=dry_run)
             log_cb(f"[ROBLOX] {msg_rb}")
             ok_gb, msg_gb = apply_game_windows_boost("roblox", dry_run=dry_run)
             log_cb(f"[ROBLOX GPU] {msg_gb}")
+            ok_mm, msg_mm = apply_game_windows_boost("mumuplayer", dry_run=dry_run)
+            log_cb(f"[MUMU GPU] {msg_mm}")
             result["roblox_note"] = msg_rb
+        if preset_id == "advan_1701_brutal":
+            tr = set_high_resolution_timer(enable=True, target_ms=0.5, dry_run=dry_run)
+            log_cb(f"[TIMER 0.50ms] {tr.get('message', '')}")
+            if not dry_run:
+                with _MEM_STATE_LOCK:
+                    _MEM_MODE_STATE["mode"] = "gaming_islc"
+                settings = load_settings()
+                settings["memory_mode"] = "gaming_islc"
+                save_settings(settings)
+            ram_res = memreduct_brutal_clean(dry_run=dry_run, log_cb=log_cb)
+            result["ram_freed_mb"] = ram_res.get("freed_mb", 0.0)
+            result["memory_mode"] = "gaming_islc"
         return result
 
     if method == "get_ram_details":
@@ -285,6 +368,49 @@ def handle_request(
             dry_run=bool(p.get("dry_run", False)),
             log_cb=log_cb,
         )
+
+    if method == "clean_ram_memreduct":
+        return memreduct_brutal_clean(
+            dry_run=bool(p.get("dry_run", False)),
+            log_cb=log_cb,
+        )
+
+    if method == "get_memory_mode":
+        with _MEM_STATE_LOCK:
+            return dict(_MEM_MODE_STATE)
+
+    if method == "set_memory_mode":
+        mode = str(p.get("mode", "balanced"))
+        valid_ids = {m["id"] for m in MEMORY_MODES}
+        if mode not in valid_ids:
+            raise ValueError(f"Unknown memory mode: {mode}")
+        dry_run = bool(p.get("dry_run", False))
+        if not dry_run:
+            with _MEM_STATE_LOCK:
+                _MEM_MODE_STATE["mode"] = mode
+            settings = load_settings()
+            settings["memory_mode"] = mode
+            save_settings(settings)
+        immediate_summary = f"Memory Mode set to '{mode}'."
+        if mode == "memreduct_brutal":
+            res = memreduct_brutal_clean(dry_run=dry_run, log_cb=log_cb)
+            immediate_summary = res["summary"]
+        elif mode in ("gaming_islc", "ultra_lean"):
+            res = clean_ram_deep(
+                purge_standby=True,
+                trim_working_sets=(mode == "ultra_lean"),
+                flush_file_cache=False,
+                dry_run=dry_run,
+                log_cb=log_cb,
+            )
+            immediate_summary = res["summary"]
+        else:
+            log_cb(immediate_summary)
+        with _MEM_STATE_LOCK:
+            out = dict(_MEM_MODE_STATE)
+        out["mode"] = mode
+        out["message"] = immediate_summary
+        return out
 
     if method == "purge_standby":
         ok, msg = purge_standby_list(
@@ -536,6 +662,15 @@ def serve_forever() -> None:
             write_json({"id": req_id, "ok": True, "result": result})
         except Exception as exc:
             write_json({"id": req_id, "ok": False, "error": str(exc)})
+
+    global _MEM_DAEMON_STARTED
+    if not _MEM_DAEMON_STARTED:
+        _MEM_DAEMON_STARTED = True
+        threading.Thread(
+            target=_run_memory_mode_daemon,
+            args=(write_json,),
+            daemon=True,
+        ).start()
 
     write_json({"event": "ready", "version": APP_VERSION, "is_admin": is_admin()})
 
