@@ -260,6 +260,23 @@ def handle_request(
             "pid": os.getpid(),
         }
 
+    if method == "trim_self":
+        import ctypes
+        import gc
+
+        gc.collect()
+        trimmed = False
+        try:
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = ctypes.c_void_p
+            k32.SetProcessWorkingSetSize.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
+            k32.SetProcessWorkingSetSize.restype = ctypes.c_int
+            hproc = k32.GetCurrentProcess()
+            trimmed = bool(k32.SetProcessWorkingSetSize(hproc, ctypes.c_size_t(-1), ctypes.c_size_t(-1)))
+        except Exception:
+            pass
+        return {"ok": True, "trimmed": trimmed}
+
     if method == "get_snapshot":
         snap = get_system_snapshot(fast=bool(p.get("fast", False)))
         snap["is_admin"] = is_admin()

@@ -183,6 +183,7 @@ export function App() {
   useEffect(() => {
     let alive = true;
     const poll = async () => {
+      if (document.hidden) return;
       try {
         const t = await rpcCall<TelemetryTick>("get_telemetry_tick");
         if (!alive) return;

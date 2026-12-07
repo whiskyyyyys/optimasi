@@ -152,7 +152,7 @@ export function Titlebar({
         <button
           onClick={() => win.close()}
           className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-rose-500/85 hover:text-white cursor-pointer"
-          title="Close"
+          title="Minimize to Background Tray (Ultra-Low RAM Mode)"
         >
           <X className="w-3.5 h-3.5" />
         </button>

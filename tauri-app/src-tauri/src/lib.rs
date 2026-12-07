@@ -3,11 +3,13 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 use tokio::sync::oneshot;
 
 #[cfg(windows)]
@@ -15,6 +17,45 @@ use std::os::windows::process::CommandExt;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+static IS_QUITTING: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+extern "system" {
+    fn GetCurrentProcess() -> *mut std::ffi::c_void;
+    fn SetProcessWorkingSetSize(
+        hProcess: *mut std::ffi::c_void,
+        dwMinimumWorkingSetSize: usize,
+        dwMaximumWorkingSetSize: usize,
+    ) -> i32;
+}
+
+fn trim_self_working_set() {
+    #[cfg(windows)]
+    unsafe {
+        let proc = GetCurrentProcess();
+        let _ = SetProcessWorkingSetSize(proc, usize::MAX, usize::MAX);
+    }
+}
+
+fn show_or_recreate_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return;
+    }
+
+    let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Optimasi Windows")
+        .inner_size(1280.0, 820.0)
+        .min_inner_size(1024.0, 680.0)
+        .resizable(true)
+        .center()
+        .decorations(false)
+        .transparent(false)
+        .build();
+}
 
 type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
 
@@ -288,6 +329,7 @@ fn toggle_hud_window(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 fn quit_app(app: AppHandle) {
+    IS_QUITTING.store(true, Ordering::SeqCst);
     if let Some(mgr) = app.try_state::<SidecarManager>() {
         mgr.shutdown();
     }
@@ -297,28 +339,56 @@ fn quit_app(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    if !IS_QUITTING.load(Ordering::Relaxed) {
+                        api.prevent_close();
+                        // Destroy WebView2 renderer so background mode uses ultra-low RAM (~10 MB)
+                        let _ = window.destroy();
+                        trim_self_working_set();
+                        let app_handle = window.app_handle().clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Some(mgr) = app_handle.try_state::<SidecarManager>() {
+                                let _ = mgr.call("trim_self".to_string(), json!({})).await;
+                            }
+                            trim_self_working_set();
+                        });
+                    }
+                }
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let manager = SidecarManager::new(handle.clone());
             let _ = manager.ensure_started();
             app.manage(manager);
 
-            // System tray setup
+            // System tray setup (keeps Memory Mode daemon & 0.50ms timer alive in low-RAM background)
             let show_i = MenuItem::with_id(app, "show", "Open Optimasi Windows", true, None::<&str>)?;
+            let clean_i = MenuItem::with_id(app, "clean_ram", "MemReduct Clean RAM Now", true, None::<&str>)?;
             let hud_i = MenuItem::with_id(app, "hud", "Toggle Mini Telemetry HUD", true, None::<&str>)?;
-            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_i, &hud_i, &quit_i])?;
+            let quit_i = MenuItem::with_id(app, "quit", "Quit Completely", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &clean_i, &hud_i, &quit_i])?;
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Optimasi Windows v3.1.0")
+                .tooltip("Optimasi Windows v3.1.1 (Running in Background)")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
+                        show_or_recreate_main_window(app);
+                    }
+                    "clean_ram" => {
+                        let app_clone = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Some(mgr) = app_clone.try_state::<SidecarManager>() {
+                                let _ = mgr
+                                    .call("clean_ram_memreduct".to_string(), json!({"dry_run": false}))
+                                    .await;
+                                let _ = mgr.call("trim_self".to_string(), json!({})).await;
+                            }
+                            trim_self_working_set();
+                        });
                     }
                     "hud" => {
                         let _ = toggle_hud_window(app.clone());
@@ -335,12 +405,7 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        let app = tray.app_handle();
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
+                        show_or_recreate_main_window(tray.app_handle());
                     }
                 });
 
@@ -355,11 +420,18 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Optimasi Windows Tauri application");
 
-    app.run(|app_handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, .. } => {
+            if !IS_QUITTING.load(Ordering::Relaxed) {
+                api.prevent_exit();
+                trim_self_working_set();
+            }
+        }
+        RunEvent::Exit => {
             if let Some(mgr) = app_handle.try_state::<SidecarManager>() {
                 mgr.shutdown();
             }
         }
+        _ => {}
     });
 }
