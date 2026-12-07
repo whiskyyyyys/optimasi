@@ -205,22 +205,30 @@ def launch_update_installer(
         return False, f"Downloaded update not found: {downloaded_path}"
 
     if is_installer:
-        cmd = [
-            str(downloaded_path),
-            "/SILENT",
-            "/SUPPRESSMSGBOXES",
-            "/NORESTART",
-            "/CLOSEAPPLICATIONS",
-            "/RESTARTAPPLICATIONS",
-        ]
+        cmd = [str(downloaded_path), "/S"]
         if dry_run:
             return True, f"[DRY-RUN] Would launch silent installer: {' '.join(cmd)}"
+
+        # Detached helper waits briefly for app shutdown, runs NSIS /S silently, then relaunches app
+        install_exe = Path(r"C:\Program Files\Optimasi Windows\optimasi-windows.exe")
+        helper_cmd = downloaded_path.parent / "run_nsis_upgrade.cmd"
+        script_text = (
+            "@echo off\n"
+            "timeout /t 2 /nobreak >NUL\n"
+            "taskkill /F /IM optimasi-windows.exe >NUL 2>&1\n"
+            "taskkill /F /IM optimasi-core.exe >NUL 2>&1\n"
+            "timeout /t 1 /nobreak >NUL\n"
+            f'start /wait "" "{downloaded_path}" /S\n'
+            "timeout /t 1 /nobreak >NUL\n"
+            f'if exist "{install_exe}" start "" "{install_exe}"\n'
+        )
+        helper_cmd.write_text(script_text, encoding="utf-8")
         subprocess.Popen(
-            cmd,
+            ["cmd.exe", "/c", str(helper_cmd)],
             creationflags=_DETACHED_PROCESS | _CREATE_NO_WINDOW,
             close_fds=True,
         )
-        return True, "Installer launched for silent upgrade and automatic restart."
+        return True, "Silent NSIS upgrade started — Optimasi Windows will restart automatically."
 
     # Fallback for portable exe replacement
     current_exe = Path(sys.executable)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, History, RefreshCw, RotateCcw, Save, ShieldCheck } from "lucide-react";
-import { onUpdateProgress, rpcCall, type UpdateProgressPayload } from "../api/rpc";
+import { onUpdateProgress, quitApp, rpcCall, type UpdateProgressPayload } from "../api/rpc";
 
 interface UndoSession {
   path: string;
@@ -128,6 +128,11 @@ export function BackupUpdatesPage({ version, dryRun, onNotify }: BackupUpdatesPa
         dry_run: dryRun,
       });
       onNotify(res.ok ? "success" : "warning", "Auto-Updater", res.message);
+      if (res.ok && !dryRun) {
+        setTimeout(() => {
+          quitApp();
+        }, 700);
+      }
     } catch (e) {
       onNotify("error", "Update install failed", String(e));
     } finally {

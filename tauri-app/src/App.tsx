@@ -20,6 +20,7 @@ import { onBackendLog, rpcCall, toggleHudWindow } from "./api/rpc";
 import { MiniHud } from "./components/MiniHud";
 import { Titlebar } from "./components/Titlebar";
 import { TweakCategoryView } from "./components/TweakCategoryView";
+import { UpdateModal, type AppUpdateInfo } from "./components/UpdateModal";
 import { BackupUpdatesPage } from "./pages/BackupUpdatesPage";
 import { BoosterTimerPage } from "./pages/BoosterTimerPage";
 import { CleanerRepairPage } from "./pages/CleanerRepairPage";
@@ -100,7 +101,8 @@ export function App() {
   const [ramHistory, setRamHistory] = useState<number[]>([]);
   const [logs, setLogs] = useState<string[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [updateAvailable, setUpdateAvailable] = useState<string | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
 
   const toastIdRef = useRef(1);
   const logEndRef = useRef<HTMLDivElement | null>(null);
@@ -166,9 +168,20 @@ export function App() {
       }
 
       try {
-        const upd = await rpcCall<{ update: { latest_version: string } | null }>("check_update");
+        const [upd, settings] = await Promise.all([
+          rpcCall<{ update: AppUpdateInfo | null }>("check_update"),
+          rpcCall<{ last_skipped_version?: string }>("get_settings"),
+        ]);
         if (upd?.update?.latest_version) {
-          setUpdateAvailable(upd.update.latest_version);
+          setUpdateInfo(upd.update);
+          if (settings?.last_skipped_version !== upd.update.latest_version) {
+            setShowUpdateModal(true);
+            notify(
+              "info",
+              `Update v${upd.update.latest_version} Tersedia`,
+              "Klik 'Update Sekarang' untuk upgrade otomatis di dalam aplikasi."
+            );
+          }
         }
       } catch {
         // offline
@@ -260,8 +273,11 @@ export function App() {
         onToggleConsole={() => setConsoleOpen((c) => !c)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        updateAvailable={updateAvailable}
-        onOpenUpdates={() => setPage("backup")}
+        updateAvailable={updateInfo?.latest_version || null}
+        onOpenUpdates={() => {
+          if (updateInfo) setShowUpdateModal(true);
+          else setPage("backup");
+        }}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -432,6 +448,25 @@ export function App() {
           )}
         </main>
       </div>
+
+      {/* In-App Auto-Update Notification Modal */}
+      {showUpdateModal && updateInfo && (
+        <UpdateModal
+          update={updateInfo}
+          dryRun={dryRun}
+          onClose={() => setShowUpdateModal(false)}
+          onSkipVersion={async (ver) => {
+            try {
+              await rpcCall("update_setting", { key: "last_skipped_version", value: ver });
+            } catch {
+              // ignore
+            }
+            setShowUpdateModal(false);
+            notify("info", `Versi v${ver} dilewati`, "Kamu tetap bisa update kapan saja lewat tombol di atas.");
+          }}
+          onNotify={notify}
+        />
+      )}
 
       {/* Floating Toasts */}
       <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm pointer-events-none">
