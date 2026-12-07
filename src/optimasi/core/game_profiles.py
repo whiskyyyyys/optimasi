@@ -28,7 +28,7 @@ ROBLOX_FFLAGS_PROFILES: dict[str, dict[str, Any]] = {
         },
     },
     "ultra_fps": {
-        "label": "Roblox Ultra FPS / Heavy Maps (240 Cap)",
+        "label": "Roblox Ultra Brutal 240 FPS / Potato Mode",
         "fflags": {
             "DFIntTaskSchedulerTargetFps": 240,
             "FFlagDebugGraphicsPreferD3D11": True,
@@ -36,7 +36,30 @@ ROBLOX_FFLAGS_PROFILES: dict[str, dict[str, Any]] = {
             "FIntRenderShadowIntensity": 0,
             "DFFlagTextureQualityOverrideEnabled": True,
             "DFIntTextureQualityOverride": 0,
+            "DFFlagDebugRenderForceTechnologyVoxel": True,
+            "FIntFRMMinGrassDistance": 0,
+            "FIntFRMMaxGrassDistance": 0,
             "FFlagRenderNoLowFrmBloom": True,
+            "FFlagDebugDisableTelemetryEphemeralCounter": True,
+            "FFlagDebugDisableTelemetryEphemeralStat": True,
+            "FFlagDebugDisableTelemetryEventIngest": True,
+            "FFlagDebugDisableTelemetryPoint": True,
+            "FFlagDebugDisableTelemetryV2Counter": True,
+            "FFlagDebugDisableTelemetryV2Event": True,
+            "FFlagDebugDisableTelemetryV2Stat": True,
+        },
+    },
+    "competitive_pvp": {
+        "label": "Roblox Competitive PvP / Blox Fruits (144 FPS)",
+        "fflags": {
+            "DFIntTaskSchedulerTargetFps": 144,
+            "FFlagDebugGraphicsPreferD3D11": True,
+            "FFlagDisablePostFx": True,
+            "FIntRenderShadowIntensity": 0,
+            "DFFlagTextureQualityOverrideEnabled": True,
+            "DFIntTextureQualityOverride": 1,
+            "FFlagRenderNoLowFrmBloom": True,
+            "DFIntConnectionMTUSize": 1392,
             "FFlagDebugDisableTelemetryEphemeralCounter": True,
             "FFlagDebugDisableTelemetryEphemeralStat": True,
             "FFlagDebugDisableTelemetryEventIngest": True,
@@ -117,24 +140,20 @@ RECOMMENDED_GAMES_660M: list[dict[str, str]] = [
 
 
 def find_roblox_version_dirs() -> list[Path]:
-    """Find installed Roblox, Bloxstrap, and Fishstrap folders that accept ClientSettings."""
+    """Find official installed Roblox version folders that accept ClientSettings (zero third-party bootstrapper needed)."""
     local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     dirs: list[Path] = []
 
     for base in [
         local / "Roblox" / "Versions",
         Path(r"C:\Program Files (x86)\Roblox\Versions"),
+        Path(r"C:\Program Files\Roblox\Versions"),
     ]:
         if base.exists():
             for ver in sorted(base.glob("version-*"), reverse=True):
                 if (ver / "RobloxPlayerBeta.exe").exists():
                     dirs.append(ver)
 
-    for strap in [local / "Bloxstrap" / "Modifications", local / "Fishstrap" / "Modifications"]:
-        if strap.exists():
-            dirs.append(strap)
-
-    # Also support global Roblox ClientSettings fallback if Roblox folder exists
     roblox_root = local / "Roblox"
     if roblox_root.exists() and not dirs:
         dirs.append(roblox_root)
@@ -339,3 +358,197 @@ def apply_game_windows_boost(profile_id: str, dry_run: bool = False) -> tuple[bo
             winreg.SetValueEx(k, exe_path, 0, winreg.REG_SZ, "~ DISABLEDXMAXIMIZEDWINDOWEDMODE HIGHDPIAWARE")
 
     return True, f"Optimasi Windows diterapkan ke {len(exes)} executable '{profile_id}' (High Perf GPU + High CPU Priority)."
+
+
+# ---------------------------------------------------------------------------
+# Built-in Standalone Roblox FFlag Studio & Auto-Reinjector (No Bloxstrap!)
+# ---------------------------------------------------------------------------
+
+_DEFAULT_STUDIO_OPTIONS: dict[str, Any] = {
+    "fps_cap": 120,
+    "renderer": "d3d11",  # d3d11 | vulkan | opengl | auto
+    "lighting": "voxel",  # voxel | shadowmap | future | auto
+    "texture_quality": 2,  # 0=Potato, 1=Low, 2=Medium, 3=High, -1=Default
+    "disable_postfx": True,
+    "disable_shadows": True,
+    "disable_grass": False,
+    "gray_sky": False,
+    "disable_telemetry": True,
+    "auto_reinject": True,
+    "custom_json": "{}",
+}
+
+
+def _studio_config_path() -> Path:
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    d = local / "OptimasiWindows"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "roblox_fflags_studio.json"
+
+
+def load_roblox_studio_config() -> dict[str, Any]:
+    cfg = dict(_DEFAULT_STUDIO_OPTIONS)
+    p = _studio_config_path()
+    if p.exists():
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                cfg.update(data)
+        except Exception:
+            pass
+    return cfg
+
+
+def save_roblox_studio_config(cfg: dict[str, Any]) -> None:
+    p = _studio_config_path()
+    p.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
+    """Compile visual FFlag Studio options + optional raw JSON into a clean ClientAppSettings dict."""
+    fflags: dict[str, Any] = {}
+
+    fps = int(options.get("fps_cap", 120))
+    if fps > 0:
+        fflags["DFIntTaskSchedulerTargetFps"] = fps
+
+    renderer = str(options.get("renderer", "d3d11")).lower()
+    if renderer == "d3d11":
+        fflags["FFlagDebugGraphicsPreferD3D11"] = True
+    elif renderer == "vulkan":
+        fflags["FFlagDebugGraphicsPreferVulkan"] = True
+    elif renderer == "opengl":
+        fflags["FFlagDebugGraphicsPreferOpenGL"] = True
+
+    lighting = str(options.get("lighting", "auto")).lower()
+    if lighting == "voxel":
+        fflags["DFFlagDebugRenderForceTechnologyVoxel"] = True
+    elif lighting == "shadowmap":
+        fflags["FFlagDebugForceFutureIsBrightPhase2"] = True
+    elif lighting == "future":
+        fflags["FFlagDebugForceFutureIsBrightPhase3"] = True
+
+    tex = int(options.get("texture_quality", 2))
+    if 0 <= tex <= 3:
+        fflags["DFFlagTextureQualityOverrideEnabled"] = True
+        fflags["DFIntTextureQualityOverride"] = tex
+
+    if options.get("disable_postfx", True):
+        fflags["FFlagDisablePostFx"] = True
+        fflags["FFlagRenderNoLowFrmBloom"] = True
+
+    if options.get("disable_shadows", True):
+        fflags["FIntRenderShadowIntensity"] = 0
+
+    if options.get("disable_grass", False):
+        fflags["FIntFRMMinGrassDistance"] = 0
+        fflags["FIntFRMMaxGrassDistance"] = 0
+
+    if options.get("gray_sky", False):
+        fflags["FFlagDebugSkyGray"] = True
+
+    if options.get("disable_telemetry", True):
+        for k in (
+            "FFlagDebugDisableTelemetryEphemeralCounter",
+            "FFlagDebugDisableTelemetryEphemeralStat",
+            "FFlagDebugDisableTelemetryEventIngest",
+            "FFlagDebugDisableTelemetryPoint",
+            "FFlagDebugDisableTelemetryV2Counter",
+            "FFlagDebugDisableTelemetryV2Event",
+            "FFlagDebugDisableTelemetryV2Stat",
+        ):
+            fflags[k] = True
+
+    raw_str = str(options.get("custom_json") or "{}").strip()
+    if raw_str:
+        extra = json.loads(raw_str)
+        if not isinstance(extra, dict):
+            raise ValueError("Custom FFlags JSON must be a JSON object ({ ... }).")
+        fflags.update(extra)
+
+    return fflags
+
+
+def get_injected_roblox_status(target_dirs: list[Path] | None = None) -> dict[str, Any]:
+    """Inspect official Roblox folders and report currently injected ClientAppSettings.json."""
+    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
+    active_fflags: dict[str, Any] = {}
+    injected_paths: list[str] = []
+
+    for d in dirs:
+        cfg_file = d / "ClientSettings" / "ClientAppSettings.json"
+        if cfg_file.exists():
+            injected_paths.append(str(cfg_file))
+            if not active_fflags:
+                try:
+                    data = json.loads(cfg_file.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        active_fflags = data
+                except Exception:
+                    pass
+
+    return {
+        "options": load_roblox_studio_config(),
+        "roblox_dirs": [str(d) for d in dirs],
+        "injected_paths": injected_paths,
+        "injected_count": len(active_fflags),
+        "active_fflags": active_fflags,
+    }
+
+
+def inject_custom_roblox_fflags(
+    options: dict[str, Any],
+    target_dirs: list[Path] | None = None,
+    dry_run: bool = False,
+) -> tuple[bool, str, dict[str, Any]]:
+    """Persist studio options and inject compiled FFlags directly into official Roblox ClientSettings."""
+    merged_opts = dict(_DEFAULT_STUDIO_OPTIONS)
+    merged_opts.update(options)
+    fflags = build_custom_roblox_fflags(merged_opts)
+
+    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
+    if not dirs:
+        return False, "Folder instalasi Roblox resmi tidak ditemukan. Buka Roblox sekali lalu coba lagi.", fflags
+
+    if dry_run:
+        return True, f"[DRY-RUN] Would inject {len(fflags)} FFlags into {len(dirs)} official Roblox folder(s).", fflags
+
+    save_roblox_studio_config(merged_opts)
+
+    written = 0
+    for root in dirs:
+        cs_dir = root / "ClientSettings"
+        cs_dir.mkdir(parents=True, exist_ok=True)
+        cfg_file = cs_dir / "ClientAppSettings.json"
+        cfg_file.write_text(json.dumps(fflags, indent=2), encoding="utf-8")
+        written += 1
+
+    apply_game_windows_boost("roblox", dry_run=False)
+    return (
+        True,
+        f"Berhasil inject {len(fflags)} FFlags ke {written} folder Roblox resmi (+ High Perf GPU & CPU Priority).",
+        fflags,
+    )
+
+
+def auto_reinject_roblox_if_needed() -> str | None:
+    """Silently re-inject saved FFlags if Roblox auto-updated to a new version-* folder."""
+    p = _studio_config_path()
+    if not p.exists():
+        return None
+    cfg = load_roblox_studio_config()
+    if not cfg.get("auto_reinject", True):
+        return None
+    dirs = find_roblox_version_dirs()
+    if not dirs:
+        return None
+    missing = [d for d in dirs if not (d / "ClientSettings" / "ClientAppSettings.json").exists()]
+    if not missing:
+        return None
+    fflags = build_custom_roblox_fflags(cfg)
+    for root in missing:
+        cs_dir = root / "ClientSettings"
+        cs_dir.mkdir(parents=True, exist_ok=True)
+        (cs_dir / "ClientAppSettings.json").write_text(json.dumps(fflags, indent=2), encoding="utf-8")
+    apply_game_windows_boost("roblox", dry_run=False)
+    return f"[Roblox Auto-Reinject] Detected new Roblox update — re-injected {len(fflags)} FFlags into {len(missing)} folder(s)."

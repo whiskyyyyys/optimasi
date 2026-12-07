@@ -258,6 +258,28 @@ def test_game_profiles_and_roblox_fflags(tmp_path: Path) -> None:
     ok_b, _ = apply_game_windows_boost("roblox", dry_run=True)
     assert ok_b
 
+    from optimasi.core.game_profiles import build_custom_roblox_fflags, inject_custom_roblox_fflags
+
+    built = build_custom_roblox_fflags({
+        "fps_cap": 144,
+        "renderer": "d3d11",
+        "lighting": "voxel",
+        "texture_quality": 1,
+        "disable_grass": True,
+        "custom_json": '{"DFIntConnectionMTUSize": 1392}',
+    })
+    assert built["DFIntTaskSchedulerTargetFps"] == 144
+    assert built["DFFlagDebugRenderForceTechnologyVoxel"] is True
+    assert built["FIntFRMMaxGrassDistance"] == 0
+    assert built["DFIntConnectionMTUSize"] == 1392
+
+    ok_inj, msg_inj, _ = inject_custom_roblox_fflags(
+        {"fps_cap": 240, "renderer": "d3d11"},
+        target_dirs=[mock_rbx],
+        dry_run=True,
+    )
+    assert ok_inj and "[DRY-RUN]" in msg_inj
+
 
 def test_winget_timer_sensors_and_new_tweaks() -> None:
     from optimasi.core.sensors import get_all_sensors

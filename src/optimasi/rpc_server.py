@@ -53,9 +53,12 @@ from optimasi.core.game_profiles import (
     ROBLOX_FFLAGS_PROFILES,
     apply_game_windows_boost,
     apply_roblox_fflags,
+    auto_reinject_roblox_if_needed,
     clean_roblox_cache,
     discover_game_profile_exes,
     find_roblox_version_dirs,
+    get_injected_roblox_status,
+    inject_custom_roblox_fflags,
     revert_roblox_fflags,
 )
 from optimasi.core.health_score import evaluate_optimization_score
@@ -124,8 +127,19 @@ def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
     import psutil as _psutil
 
     last_periodic = time.monotonic()
+    last_roblox_check = 0.0
     while True:
         time.sleep(5.0)
+        now = time.monotonic()
+        # Check if Roblox updated to a new version-* folder every 30s and auto-reinject FFlags
+        if (now - last_roblox_check) >= 30.0:
+            last_roblox_check = now
+            try:
+                rbx_msg = auto_reinject_roblox_if_needed()
+                if rbx_msg:
+                    emit_cb({"event": "log", "line": rbx_msg})
+            except Exception:
+                pass
         with _MEM_STATE_LOCK:
             mode = _MEM_MODE_STATE["mode"]
         if mode == "balanced":
@@ -134,7 +148,6 @@ def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
             vm = _psutil.virtual_memory()
             pct = vm.percent
             avail_mb = vm.available / (1024 * 1024)
-            now = time.monotonic()
             freed = 0.0
             msg = ""
 
@@ -473,6 +486,21 @@ def handle_request(
         return {
             "roblox_dirs": roblox_dirs,
             "detected_exes": detected,
+        }
+
+    if method == "get_roblox_studio":
+        return get_injected_roblox_status()
+
+    if method == "inject_roblox_studio":
+        options = dict(p.get("options") or {})
+        dry_run = bool(p.get("dry_run", False))
+        ok, msg, fflags = inject_custom_roblox_fflags(options, dry_run=dry_run)
+        log_cb(msg)
+        return {
+            "ok": ok,
+            "message": msg,
+            "injected_count": len(fflags),
+            "active_fflags": fflags,
         }
 
     if method == "apply_roblox_profile":

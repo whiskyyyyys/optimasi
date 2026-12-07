@@ -3,7 +3,7 @@ fn main() {
     {
         let manifest = r#"
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="3.2.0.0" processorArchitecture="*" name="WhisXD.OptimasiWindows" type="win32"/>
+  <assemblyIdentity version="3.3.0.0" processorArchitecture="*" name="WhisXD.OptimasiWindows" type="win32"/>
   <description>Optimasi Windows</description>
   <dependency>
     <dependentAssembly>

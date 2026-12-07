@@ -1,6 +1,6 @@
 [package]
 name = "optimasi-windows"
-version = "3.2.0"
+version = "3.3.0"
 description = "Optimasi Windows - Native Tauri v2 + Python 3.11 Windows Performance & Gaming Optimizer"
 authors = ["WhisXD"]
 edition = "2021"

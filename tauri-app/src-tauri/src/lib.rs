@@ -373,7 +373,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Optimasi Windows v3.2.0 (Running in Background)")
+                .tooltip("Optimasi Windows v3.3.0 (Running in Background)")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         show_or_recreate_main_window(app);
