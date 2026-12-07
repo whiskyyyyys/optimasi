@@ -38,3 +38,5 @@ selftest*.json
 .idea/
 Thumbs.db
 Desktop.ini
+
+nuitka-crash-report.xml
