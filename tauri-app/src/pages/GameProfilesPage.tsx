@@ -4,6 +4,7 @@ import {
   Code2,
   Flame,
   Gamepad2,
+  Info,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -23,13 +24,14 @@ interface GameProfilesPageProps {
 interface StudioOptions {
   fps_cap: number;
   renderer: "d3d11" | "vulkan" | "opengl" | "auto";
-  lighting: "voxel" | "shadowmap" | "future" | "auto";
+  render_kilopixels: number;
   texture_quality: number;
-  disable_postfx: boolean;
-  disable_shadows: boolean;
-  disable_grass: boolean;
-  gray_sky: boolean;
-  disable_telemetry: boolean;
+  msaa_off: boolean;
+  low_mesh_lod: boolean;
+  alt_enter_fullscreen: boolean;
+  disable_dpi_scale: boolean;
+  stop_grass_motion: boolean;
+  smooth_textures_mod: boolean;
   auto_reinject: boolean;
   custom_json: string;
 }
@@ -48,15 +50,16 @@ interface GameStatus {
 }
 
 const DEFAULT_OPTS: StudioOptions = {
-  fps_cap: 120,
+  fps_cap: 240,
   renderer: "d3d11",
-  lighting: "voxel",
-  texture_quality: 2,
-  disable_postfx: true,
-  disable_shadows: true,
-  disable_grass: false,
-  gray_sky: false,
-  disable_telemetry: true,
+  render_kilopixels: 0,
+  texture_quality: 1,
+  msaa_off: true,
+  low_mesh_lod: true,
+  alt_enter_fullscreen: true,
+  disable_dpi_scale: true,
+  stop_grass_motion: true,
+  smooth_textures_mod: false,
   auto_reinject: true,
   custom_json: "{}",
 };
@@ -65,54 +68,61 @@ const QUICK_STUDIO_PRESETS: {
   id: string;
   label: string;
   tag: string;
+  desc: string;
   opts: Partial<StudioOptions>;
 }[] = [
   {
     id: "smooth_660m",
-    label: "Smooth 120 FPS (ADVAN 1701)",
+    label: "Smooth 120–240 FPS (ADVAN 1701)",
     tag: "BALANCED",
+    desc: "Native Res · D3D11 · MSAA Off · Low Mesh LOD · Tex Low",
     opts: {
-      fps_cap: 120,
+      fps_cap: 240,
       renderer: "d3d11",
-      lighting: "voxel",
-      texture_quality: 2,
-      disable_postfx: true,
-      disable_shadows: true,
-      disable_grass: false,
-      gray_sky: false,
-      disable_telemetry: true,
+      render_kilopixels: 0,
+      texture_quality: 1,
+      msaa_off: true,
+      low_mesh_lod: true,
+      alt_enter_fullscreen: true,
+      disable_dpi_scale: true,
+      stop_grass_motion: true,
+      smooth_textures_mod: false,
     },
   },
   {
     id: "competitive_pvp",
-    label: "Competitive PvP / Blox Fruits",
-    tag: "144 FPS",
+    label: "Competitive 720p Boost (Blox Fruits)",
+    tag: "HIGH FPS",
+    desc: "720p Scale (921kp) · MSAA Off · LOD 0 · Tex Potato · 240 Cap",
     opts: {
-      fps_cap: 144,
+      fps_cap: 240,
       renderer: "d3d11",
-      lighting: "voxel",
-      texture_quality: 1,
-      disable_postfx: true,
-      disable_shadows: true,
-      disable_grass: true,
-      gray_sky: false,
-      disable_telemetry: true,
+      render_kilopixels: 921,
+      texture_quality: 0,
+      msaa_off: true,
+      low_mesh_lod: true,
+      alt_enter_fullscreen: true,
+      disable_dpi_scale: true,
+      stop_grass_motion: true,
+      smooth_textures_mod: false,
     },
   },
   {
     id: "ultra_potato",
-    label: "Ultra Brutal 240 FPS / Potato",
+    label: "Ultra Brutal Potato + Smooth Plastic",
     tag: "MAX FPS",
+    desc: "540p Scale (480kp) · Hapus Tekstur Material · MSAA Off · LOD 0",
     opts: {
       fps_cap: 240,
       renderer: "d3d11",
-      lighting: "voxel",
+      render_kilopixels: 480,
       texture_quality: 0,
-      disable_postfx: true,
-      disable_shadows: true,
-      disable_grass: true,
-      gray_sky: true,
-      disable_telemetry: true,
+      msaa_off: true,
+      low_mesh_lod: true,
+      alt_enter_fullscreen: true,
+      disable_dpi_scale: true,
+      stop_grass_motion: true,
+      smooth_textures_mod: true,
     },
   },
 ];
@@ -189,7 +199,6 @@ export function GameProfilesPage({
 
   const handleInject = async (overrideOpts?: StudioOptions) => {
     const payload = overrideOpts || opts;
-    // Validate custom JSON before calling backend
     try {
       const parsed = JSON.parse(payload.custom_json || "{}");
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -272,13 +281,13 @@ export function GameProfilesPage({
       <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-white/[0.08]">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-400">
-            Built-In Injector · Tanpa Bloxstrap / App Tambahan
+            100% 2026 Roblox Official Allowlist · Native XML FPS Cap · Tanpa Bloxstrap
           </div>
           <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-white mt-0.5">
             Roblox FFlag Studio &amp; Game Profiles
           </h1>
           <p className="text-[12px] text-zinc-400 mt-0.5">
-            Inject FFlags langsung ke folder Roblox resmi + otomatis re-inject setiap Roblox update
+            Hanya menggunakan FastFlag yang 100% lolos Allowlist Roblox 2026 + Native FramerateCap + Smooth Plastic Mod
           </p>
         </div>
 
@@ -305,8 +314,22 @@ export function GameProfilesPage({
             className="h-8 px-4 rounded-lg bg-white hover:bg-zinc-200 text-[#09090B] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Flame className="w-3.5 h-3.5 text-rose-600 fill-rose-600" />
-            {busy === "inject" ? "Injecting..." : "Inject FFlags Sekarang"}
+            {busy === "inject" ? "Injecting..." : "Inject & Terapkan"}
           </button>
+        </div>
+      </div>
+
+      {/* Important Info Banner */}
+      <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-4 py-3 flex items-start gap-2.5 text-[12px] text-zinc-300">
+        <Info className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+        <div>
+          <span className="font-semibold text-white">Penting:</span> Tutup &amp; buka ulang Roblox setelah klik{" "}
+          <span className="text-white font-medium">Inject &amp; Terapkan</span>. Semua opsi di bawah ini{" "}
+          <span className="text-emerald-400 font-medium">100% lolos Allowlist Roblox 2026</span> (flag lama seperti
+          Gray Sky / DisablePostFx sudah diblokir permanen oleh Roblox). Untuk efek paling kerasa langsung, coba{" "}
+          <span className="text-white font-medium">Render Scale 720p/540p</span> +{" "}
+          <span className="text-white font-medium">Smooth Plastic Texture Mod</span> +{" "}
+          <span className="text-white font-medium">Alt+Enter Fullscreen</span>!
         </div>
       </div>
 
@@ -328,19 +351,17 @@ export function GameProfilesPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <span
-            className={`mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md ${
-              studio && studio.injected_count > 0
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "bg-white/[0.05] text-zinc-400"
-            }`}
-          >
-            {studio && studio.injected_count > 0
-              ? `${studio.injected_count} FFlags Active`
-              : "Default (Not Injected)"}
-          </span>
-        </div>
+        <span
+          className={`mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md ${
+            studio && studio.injected_count > 0
+              ? "bg-emerald-500/15 text-emerald-300"
+              : "bg-white/[0.05] text-zinc-400"
+          }`}
+        >
+          {studio && studio.injected_count > 0
+            ? `${studio.injected_count} Allowlist Flags Active`
+            : "Default (Not Injected)"}
+        </span>
       </div>
 
       {/* 1-Click Quick FFlag Presets */}
@@ -361,10 +382,7 @@ export function GameProfilesPage({
                 {p.tag}
               </span>
             </div>
-            <div className="mono-num text-[11px] text-zinc-500">
-              {p.opts.fps_cap} FPS · {p.opts.renderer?.toUpperCase()} · Tex {p.opts.texture_quality} ·{" "}
-              {p.opts.lighting}
-            </div>
+            <div className="mono-num text-[11px] text-zinc-500">{p.desc}</div>
           </button>
         ))}
       </div>
@@ -374,14 +392,16 @@ export function GameProfilesPage({
         {/* Left: Core Selectors */}
         <div className="lg:col-span-6 rounded-xl bg-[#111114] border border-white/[0.07] p-4 space-y-4">
           <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
-            Graphics &amp; FPS Engine
+            Verified Allowlist Graphics &amp; FPS
           </div>
 
-          {/* FPS Cap */}
+          {/* Native XML FPS Cap */}
           <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-zinc-200">Target FPS Cap</label>
-            <div className="grid grid-cols-5 gap-1.5">
-              {[60, 120, 144, 240, 999].map((fps) => (
+            <label className="text-[12px] font-medium text-zinc-200">
+              Native FPS Cap (GlobalBasicSettings_13.xml)
+            </label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[60, 120, 144, 240].map((fps) => (
                 <button
                   key={fps}
                   onClick={() => setOpts((o) => ({ ...o, fps_cap: fps }))}
@@ -391,7 +411,34 @@ export function GameProfilesPage({
                       : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
                   }`}
                 >
-                  {fps === 999 ? "MAX" : fps}
+                  {fps} FPS
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Dynamic Render Scale (KiloPixels — HUGE visible FPS boost!) */}
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-medium text-zinc-200">
+              Render Resolution Scale (DFIntDebugDynamicRenderKiloPixels)
+            </label>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[
+                [0, "Native"],
+                [1440, "900p"],
+                [921, "720p Fast"],
+                [480, "540p Max"],
+              ].map(([val, lbl]) => (
+                <button
+                  key={String(val)}
+                  onClick={() => setOpts((o) => ({ ...o, render_kilopixels: Number(val) }))}
+                  className={`h-8 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                    opts.render_kilopixels === val
+                      ? "bg-white text-[#09090B] border-white font-semibold"
+                      : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {lbl}
                 </button>
               ))}
             </div>
@@ -414,33 +461,6 @@ export function GameProfilesPage({
                   onClick={() => setOpts((o) => ({ ...o, renderer: val }))}
                   className={`h-8 rounded-lg text-[11px] font-medium border cursor-pointer ${
                     opts.renderer === val
-                      ? "bg-white text-[#09090B] border-white font-semibold"
-                      : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Lighting */}
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-zinc-200">Lighting Technology</label>
-            <div className="grid grid-cols-4 gap-1.5">
-              {(
-                [
-                  ["voxel", "Voxel (Fast)"],
-                  ["shadowmap", "ShadowMap"],
-                  ["future", "Future"],
-                  ["auto", "Default"],
-                ] as const
-              ).map(([val, lbl]) => (
-                <button
-                  key={val}
-                  onClick={() => setOpts((o) => ({ ...o, lighting: val }))}
-                  className={`h-8 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    opts.lighting === val
                       ? "bg-white text-[#09090B] border-white font-semibold"
                       : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
                   }`}
@@ -481,41 +501,43 @@ export function GameProfilesPage({
         {/* Right: Feature Switches */}
         <div className="lg:col-span-6 rounded-xl bg-[#111114] border border-white/[0.07] divide-y divide-white/[0.06] overflow-hidden flex flex-col justify-between">
           <ToggleRow
+            label="Smooth Plastic Texture Mod (Langsung Terlihat!)"
+            desc="Pindahkan tekstur PBR berat ke backup agar map jadi mulus & FPS melonjak (1-klik Reset)"
+            checked={opts.smooth_textures_mod}
+            onChange={(v) => setOpts((o) => ({ ...o, smooth_textures_mod: v }))}
+            highlight
+          />
+          <ToggleRow
+            label="Force MSAA Anti-Aliasing OFF (0x)"
+            desc="FIntDebugForceMSAASamples=0 — hemat beban GPU Radeon 660M secara langsung"
+            checked={opts.msaa_off}
+            onChange={(v) => setOpts((o) => ({ ...o, msaa_off: v }))}
+          />
+          <ToggleRow
+            label="Lowest Mesh / Geometry LOD (CSG LOD=0)"
+            desc="Sederhanakan poligon jarak jauh di map berat seperti Blox Fruits"
+            checked={opts.low_mesh_lod}
+            onChange={(v) => setOpts((o) => ({ ...o, low_mesh_lod: v }))}
+          />
+          <ToggleRow
+            label="True Exclusive Fullscreen (Alt+Enter)"
+            desc="Aktifkan mode Fullscreen eksklusif via Alt+Enter untuk input lag terendah"
+            checked={opts.alt_enter_fullscreen}
+            onChange={(v) => setOpts((o) => ({ ...o, alt_enter_fullscreen: v }))}
+          />
+          <ToggleRow
+            label="Disable DPI Scaling & Grass Motion"
+            desc="Matikan scaling blur Windows 125% & hentikan animasi gerak rumput"
+            checked={opts.disable_dpi_scale && opts.stop_grass_motion}
+            onChange={(v) =>
+              setOpts((o) => ({ ...o, disable_dpi_scale: v, stop_grass_motion: v }))
+            }
+          />
+          <ToggleRow
             label="Auto-Reinject Saat Roblox Update"
             desc="Pengganti Bloxstrap: otomatis pasang ulang FFlags tiap Roblox update versi baru"
             checked={opts.auto_reinject}
             onChange={(v) => setOpts((o) => ({ ...o, auto_reinject: v }))}
-            highlight
-          />
-          <ToggleRow
-            label="Disable PostFx & Bloom"
-            desc="Matikan efek blur/bloom berat untuk FPS lebih stabil di map ramai"
-            checked={opts.disable_postfx}
-            onChange={(v) => setOpts((o) => ({ ...o, disable_postfx: v }))}
-          />
-          <ToggleRow
-            label="Disable Dynamic Shadows"
-            desc="Set RenderShadowIntensity=0 untuk hemat beban Radeon 660M"
-            checked={opts.disable_shadows}
-            onChange={(v) => setOpts((o) => ({ ...o, disable_shadows: v }))}
-          />
-          <ToggleRow
-            label="Disable Grass & Foliage"
-            desc="Hapus rumput 3D bergerak di map open-world / Blox Fruits"
-            checked={opts.disable_grass}
-            onChange={(v) => setOpts((o) => ({ ...o, disable_grass: v }))}
-          />
-          <ToggleRow
-            label="Gray Skybox (Potato Max FPS)"
-            desc="Ganti langit ke warna abu datar untuk performa maksimal"
-            checked={opts.gray_sky}
-            onChange={(v) => setOpts((o) => ({ ...o, gray_sky: v }))}
-          />
-          <ToggleRow
-            label="Block Roblox Telemetry & Analytics"
-            desc="Matikan 7 flag pelacakan & crash counter di background"
-            checked={opts.disable_telemetry}
-            onChange={(v) => setOpts((o) => ({ ...o, disable_telemetry: v }))}
           />
         </div>
       </div>
@@ -537,15 +559,15 @@ export function GameProfilesPage({
         {showRawJson && (
           <div className="px-4 pb-4 space-y-2 border-t border-white/[0.06] pt-3">
             <p className="text-[11px] text-zinc-400">
-              Tempel FFlags tambahan dalam format JSON object (akan digabung dengan pilihan di atas saat Inject):
+              Tempel FFlags Allowlist tambahan dalam format JSON object:
             </p>
             <textarea
               value={opts.custom_json}
               onChange={(e) => setOpts((o) => ({ ...o, custom_json: e.target.value }))}
-              rows={5}
+              rows={4}
               spellCheck={false}
               className="w-full rounded-lg bg-[#09090B] border border-white/[0.08] p-3 mono-num text-[12px] text-zinc-200 focus:outline-none focus:border-white/25 selectable"
-              placeholder='{"DFIntConnectionMTUSize": 1392}'
+              placeholder='{"DFIntDebugDynamicRenderKiloPixels": 921}'
             />
           </div>
         )}

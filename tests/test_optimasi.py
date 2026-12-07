@@ -261,17 +261,20 @@ def test_game_profiles_and_roblox_fflags(tmp_path: Path) -> None:
     from optimasi.core.game_profiles import build_custom_roblox_fflags, inject_custom_roblox_fflags
 
     built = build_custom_roblox_fflags({
-        "fps_cap": 144,
         "renderer": "d3d11",
-        "lighting": "voxel",
-        "texture_quality": 1,
-        "disable_grass": True,
-        "custom_json": '{"DFIntConnectionMTUSize": 1392}',
+        "render_kilopixels": 921,
+        "texture_quality": 0,
+        "msaa_off": True,
+        "low_mesh_lod": True,
+        "alt_enter_fullscreen": True,
+        "custom_json": '{"FIntGrassMovementReducedMotionFactor": 0}',
     })
-    assert built["DFIntTaskSchedulerTargetFps"] == 144
-    assert built["DFFlagDebugRenderForceTechnologyVoxel"] is True
-    assert built["FIntFRMMaxGrassDistance"] == 0
-    assert built["DFIntConnectionMTUSize"] == 1392
+    assert built["FFlagDebugGraphicsPreferD3D11"] is True
+    assert built["DFIntDebugDynamicRenderKiloPixels"] == 921
+    assert built["FIntDebugForceMSAASamples"] == 0
+    assert built["DFIntCSGLevelOfDetailSwitchingDistance"] == 0
+    assert built["FFlagHandleAltEnterFullscreenManually"] is True
+    assert built["FIntGrassMovementReducedMotionFactor"] == 0
 
     ok_inj, msg_inj, _ = inject_custom_roblox_fflags(
         {"fps_cap": 240, "renderer": "d3d11"},

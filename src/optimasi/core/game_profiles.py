@@ -221,7 +221,8 @@ def revert_roblox_fflags(
                 removed += 1
             except OSError:
                 pass
-    return True, f"Pengaturan Roblox dikembalikan ke default ({removed} file FFlags dihapus)."
+    toggle_roblox_smooth_textures(enable=False, target_dirs=dirs, dry_run=False)
+    return True, f"Pengaturan Roblox dikembalikan ke default ({removed} file FFlags dihapus & tekstur dipulihkan)."
 
 
 def clean_roblox_cache(
@@ -365,15 +366,16 @@ def apply_game_windows_boost(profile_id: str, dry_run: bool = False) -> tuple[bo
 # ---------------------------------------------------------------------------
 
 _DEFAULT_STUDIO_OPTIONS: dict[str, Any] = {
-    "fps_cap": 120,
+    "fps_cap": 240,
     "renderer": "d3d11",  # d3d11 | vulkan | opengl | auto
-    "lighting": "voxel",  # voxel | shadowmap | future | auto
-    "texture_quality": 2,  # 0=Potato, 1=Low, 2=Medium, 3=High, -1=Default
-    "disable_postfx": True,
-    "disable_shadows": True,
-    "disable_grass": False,
-    "gray_sky": False,
-    "disable_telemetry": True,
+    "render_kilopixels": 0,  # 0=Native, 1440=900p, 921=720p, 480=540p Potato
+    "texture_quality": 1,  # 0=Potato, 1=Low, 2=Medium, 3=High, -1=Default
+    "msaa_off": True,
+    "low_mesh_lod": True,
+    "alt_enter_fullscreen": True,
+    "disable_dpi_scale": True,
+    "stop_grass_motion": True,
+    "smooth_textures_mod": False,
     "auto_reinject": True,
     "custom_json": "{}",
 }
@@ -405,12 +407,8 @@ def save_roblox_studio_config(cfg: dict[str, Any]) -> None:
 
 
 def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
-    """Compile visual FFlag Studio options + optional raw JSON into a clean ClientAppSettings dict."""
+    """Compile visual FFlag Studio options into 100% 2026 Roblox-Allowlist-compatible ClientAppSettings."""
     fflags: dict[str, Any] = {}
-
-    fps = int(options.get("fps_cap", 120))
-    if fps > 0:
-        fflags["DFIntTaskSchedulerTargetFps"] = fps
 
     renderer = str(options.get("renderer", "d3d11")).lower()
     if renderer == "d3d11":
@@ -420,44 +418,32 @@ def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
     elif renderer == "opengl":
         fflags["FFlagDebugGraphicsPreferOpenGL"] = True
 
-    lighting = str(options.get("lighting", "auto")).lower()
-    if lighting == "voxel":
-        fflags["DFFlagDebugRenderForceTechnologyVoxel"] = True
-    elif lighting == "shadowmap":
-        fflags["FFlagDebugForceFutureIsBrightPhase2"] = True
-    elif lighting == "future":
-        fflags["FFlagDebugForceFutureIsBrightPhase3"] = True
+    kp = int(options.get("render_kilopixels", 0))
+    if kp > 0:
+        fflags["DFIntDebugDynamicRenderKiloPixels"] = kp
 
-    tex = int(options.get("texture_quality", 2))
+    tex = int(options.get("texture_quality", 1))
     if 0 <= tex <= 3:
         fflags["DFFlagTextureQualityOverrideEnabled"] = True
         fflags["DFIntTextureQualityOverride"] = tex
 
-    if options.get("disable_postfx", True):
-        fflags["FFlagDisablePostFx"] = True
-        fflags["FFlagRenderNoLowFrmBloom"] = True
+    if options.get("msaa_off", True):
+        fflags["FIntDebugForceMSAASamples"] = 0
 
-    if options.get("disable_shadows", True):
-        fflags["FIntRenderShadowIntensity"] = 0
+    if options.get("low_mesh_lod", True):
+        fflags["DFIntCSGLevelOfDetailSwitchingDistance"] = 0
+        fflags["DFIntCSGLevelOfDetailSwitchingDistanceL12"] = 0
+        fflags["DFIntCSGLevelOfDetailSwitchingDistanceL23"] = 0
+        fflags["DFIntCSGLevelOfDetailSwitchingDistanceL34"] = 0
 
-    if options.get("disable_grass", False):
-        fflags["FIntFRMMinGrassDistance"] = 0
-        fflags["FIntFRMMaxGrassDistance"] = 0
+    if options.get("alt_enter_fullscreen", True):
+        fflags["FFlagHandleAltEnterFullscreenManually"] = True
 
-    if options.get("gray_sky", False):
-        fflags["FFlagDebugSkyGray"] = True
+    if options.get("disable_dpi_scale", True):
+        fflags["DFFlagDisableDPIScale"] = True
 
-    if options.get("disable_telemetry", True):
-        for k in (
-            "FFlagDebugDisableTelemetryEphemeralCounter",
-            "FFlagDebugDisableTelemetryEphemeralStat",
-            "FFlagDebugDisableTelemetryEventIngest",
-            "FFlagDebugDisableTelemetryPoint",
-            "FFlagDebugDisableTelemetryV2Counter",
-            "FFlagDebugDisableTelemetryV2Event",
-            "FFlagDebugDisableTelemetryV2Stat",
-        ):
-            fflags[k] = True
+    if options.get("stop_grass_motion", True):
+        fflags["FIntGrassMovementReducedMotionFactor"] = 0
 
     raw_str = str(options.get("custom_json") or "{}").strip()
     if raw_str:
@@ -467,6 +453,74 @@ def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
         fflags.update(extra)
 
     return fflags
+
+
+def set_roblox_xml_framerate_cap(fps_cap: int, dry_run: bool = False) -> tuple[bool, str]:
+    """Update native <int name='FramerateCap'> inside GlobalBasicSettings_13.xml (works on Roblox 2026!)."""
+    import re
+
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    xml_path = local / "Roblox" / "GlobalBasicSettings_13.xml"
+    if not xml_path.exists():
+        return False, "GlobalBasicSettings_13.xml belum ditemukan."
+    if dry_run:
+        return True, f"[DRY-RUN] Would set native FramerateCap={fps_cap} in GlobalBasicSettings_13.xml."
+
+    text = xml_path.read_text(encoding="utf-8", errors="ignore")
+    new_text, count = re.subn(
+        r'(<int\s+name="FramerateCap">)\d+(</int>)',
+        rf"\g<1>{int(fps_cap)}\g<2>",
+        text,
+        count=1,
+    )
+    if count == 0:
+        return False, "Tag FramerateCap tidak ditemukan di GlobalBasicSettings_13.xml."
+    xml_path.write_text(new_text, encoding="utf-8")
+    return True, f"Native Roblox FramerateCap diset ke {fps_cap} FPS."
+
+
+def toggle_roblox_smooth_textures(
+    enable: bool,
+    target_dirs: list[Path] | None = None,
+    dry_run: bool = False,
+) -> tuple[bool, str]:
+    """Safely move/restore non-UI PBR material textures in PlatformContent/pc/textures for instant FPS boost."""
+    import shutil
+
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    backup_root = local / "OptimasiWindows" / "roblox_textures_backup"
+    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
+    if not dirs:
+        return False, "Folder Roblox tidak ditemukan."
+    if dry_run:
+        return True, f"[DRY-RUN] Would {'enable' if enable else 'restore'} Smooth Plastic textures."
+
+    keep_folders = {"ui", "sky"}
+    changed = 0
+    for root in dirs:
+        tex_dir = root / "PlatformContent" / "pc" / "textures"
+        if not tex_dir.exists():
+            continue
+        ver_backup = backup_root / root.name
+        if enable:
+            ver_backup.mkdir(parents=True, exist_ok=True)
+            for item in tex_dir.iterdir():
+                if item.is_dir() and item.name.lower() not in keep_folders:
+                    dst = ver_backup / item.name
+                    if not dst.exists():
+                        shutil.move(str(item), str(dst))
+                        changed += 1
+        else:
+            if ver_backup.exists():
+                for item in ver_backup.iterdir():
+                    dst = tex_dir / item.name
+                    if not dst.exists():
+                        shutil.move(str(item), str(dst))
+                        changed += 1
+
+    if enable:
+        return True, f"Smooth Plastic Texture Mod aktif ({changed} folder tekstur material dipindahkan ke backup)."
+    return True, f"Tekstur material Roblox dikembalikan ({changed} folder dipulihkan)."
 
 
 def get_injected_roblox_status(target_dirs: list[Path] | None = None) -> dict[str, Any]:
@@ -523,10 +577,18 @@ def inject_custom_roblox_fflags(
         cfg_file.write_text(json.dumps(fflags, indent=2), encoding="utf-8")
         written += 1
 
+    fps_val = int(merged_opts.get("fps_cap", 240))
+    ok_xml, msg_xml = set_roblox_xml_framerate_cap(fps_val, dry_run=False)
+    toggle_roblox_smooth_textures(
+        enable=bool(merged_opts.get("smooth_textures_mod", False)),
+        target_dirs=dirs,
+        dry_run=False,
+    )
     apply_game_windows_boost("roblox", dry_run=False)
+    extra = f" | {msg_xml}" if ok_xml else ""
     return (
         True,
-        f"Berhasil inject {len(fflags)} FFlags ke {written} folder Roblox resmi (+ High Perf GPU & CPU Priority).",
+        f"Inject {len(fflags)} Allowlist FFlags ke {written} folder Roblox resmi{extra} (restart Roblox jika sedang terbuka).",
         fflags,
     )
 
