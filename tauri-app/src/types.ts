@@ -143,6 +143,7 @@ export interface ToastMessage {
 
 export type PageId =
   | "dashboard"
+  | "watchdog"
   | "ram"
   | "games"
   | "booster"

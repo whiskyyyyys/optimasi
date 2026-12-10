@@ -28,6 +28,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { GameProfilesPage } from "./pages/GameProfilesPage";
 import { RamPage } from "./pages/RamPage";
 import { SensorsPage } from "./pages/SensorsPage";
+import { WatchdogPage } from "./pages/WatchdogPage";
 import { WingetPage } from "./pages/WingetPage";
 import type {
   CatalogData,
@@ -45,6 +46,7 @@ const NAV_GROUPS = [
     label: "Control",
     items: [
       { id: "dashboard" as PageId, label: "Overview", icon: LayoutDashboard },
+      { id: "watchdog" as PageId, label: "Priority Watchdog", icon: Shield },
       { id: "ram" as PageId, label: "Memory Modes", icon: MemoryStick },
       { id: "games" as PageId, label: "Roblox & Games", icon: Gamepad2 },
       { id: "booster" as PageId, label: "Booster & 0.5ms", icon: Zap },
@@ -363,6 +365,8 @@ export function App() {
                 onNavigate={setPage}
                 onNotify={notify}
               />
+            ) : page === "watchdog" ? (
+              <WatchdogPage onNotify={notify} />
             ) : page === "ram" ? (
               <RamPage
                 memoryModes={catalog?.memory_modes || []}

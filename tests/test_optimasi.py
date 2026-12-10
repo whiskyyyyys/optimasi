@@ -338,4 +338,11 @@ def test_rpc_server_dispatch() -> None:
     assert set_mm["mode"] == "memreduct_brutal"
     assert "[DRY-RUN]" in set_mm["message"]
 
+    wd = handle_request("get_watchdog_status", {})
+    assert wd["cpu_count"] >= 2
+    assert "obs64.exe" in wd["protected_recording"]
+    assert "discord.exe" in wd["protected_chat"]
+    assert wd["protected_services_count"] >= 20
+
+
 

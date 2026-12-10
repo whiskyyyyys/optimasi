@@ -62,6 +62,7 @@ from optimasi.core.game_profiles import (
     revert_roblox_fflags,
 )
 from optimasi.core.health_score import evaluate_optimization_score
+from optimasi.core.priority_watchdog import PriorityWatchdog
 from optimasi.core.ram_optimizer import (
     MEMORY_MODES,
     clean_ram_deep,
@@ -108,6 +109,16 @@ from optimasi.tweaks.privacy_debloat import SAFE_BLOAT_APPX, get_installed_bloat
 from optimasi.tweaks.startup import list_startup_items, set_startup_item_enabled
 
 _BOOSTER = GameBooster()
+_WATCHDOG = PriorityWatchdog()
+_INIT_SETTINGS = load_settings()
+_WATCHDOG.configure({
+    "enabled": bool(_INIT_SETTINGS.get("watchdog_enabled", False)),
+    "park_bg_cores": bool(_INIT_SETTINGS.get("watchdog_park_bg_cores", True)),
+    "enable_eco_qos": bool(_INIT_SETTINGS.get("watchdog_eco_qos", True)),
+    "trim_bg_ram": bool(_INIT_SETTINGS.get("watchdog_trim_bg_ram", True)),
+    "aggressive_low": bool(_INIT_SETTINGS.get("watchdog_aggressive_low", True)),
+    "custom_protected": list(_INIT_SETTINGS.get("watchdog_custom_protected", [])),
+})
 _NET_LOCK = threading.Lock()
 _LAST_NET: tuple[float, int, int] = (0.0, 0, 0)
 _LAST_UPDATE_INFO: UpdateInfo | None = None
@@ -128,9 +139,15 @@ def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
 
     last_periodic = time.monotonic()
     last_roblox_check = 0.0
+    last_mem_check = 0.0
     while True:
-        time.sleep(5.0)
+        time.sleep(1.5)
         now = time.monotonic()
+        # Priority Watchdog real-time foreground/background governor (every 1.5s)
+        try:
+            _WATCHDOG.tick(log_cb=lambda m: emit_cb({"event": "log", "line": m}))
+        except Exception:
+            pass
         # Check if Roblox updated to a new version-* folder every 30s and auto-reinject FFlags
         if (now - last_roblox_check) >= 30.0:
             last_roblox_check = now
@@ -140,6 +157,9 @@ def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
                     emit_cb({"event": "log", "line": rbx_msg})
             except Exception:
                 pass
+        if (now - last_mem_check) < 5.0:
+            continue
+        last_mem_check = now
         with _MEM_STATE_LOCK:
             mode = _MEM_MODE_STATE["mode"]
         if mode == "balanced":
@@ -248,6 +268,7 @@ def _get_telemetry_tick() -> dict[str, Any]:
         "timer_active": timer.get("high_res_active", False),
         "boost_active": _BOOSTER.active,
         "memory_mode": _MEM_MODE_STATE["mode"],
+        "watchdog_enabled": _WATCHDOG.enabled,
     }
 
 
@@ -487,6 +508,39 @@ def handle_request(
             "roblox_dirs": roblox_dirs,
             "detected_exes": detected,
         }
+
+    if method == "get_watchdog_status":
+        return _WATCHDOG.get_status()
+
+    if method == "configure_watchdog":
+        opts = dict(p.get("options") or p)
+        status = _WATCHDOG.configure(opts)
+        settings = load_settings()
+        settings["watchdog_enabled"] = status["enabled"]
+        settings["watchdog_park_bg_cores"] = status["park_bg_cores"]
+        settings["watchdog_eco_qos"] = status["enable_eco_qos"]
+        settings["watchdog_trim_bg_ram"] = status["trim_bg_ram"]
+        settings["watchdog_aggressive_low"] = status["aggressive_low"]
+        settings["watchdog_custom_protected"] = status["custom_protected"]
+        save_settings(settings)
+        log_cb(
+            f"[Priority Watchdog] {'ENABLED' if status['enabled'] else 'DISABLED (all processes restored)'}"
+        )
+        return status
+
+    if method == "watchdog_add_protected":
+        status = _WATCHDOG.add_protected(str(p.get("exe_name", "")))
+        settings = load_settings()
+        settings["watchdog_custom_protected"] = status["custom_protected"]
+        save_settings(settings)
+        return status
+
+    if method == "watchdog_remove_protected":
+        status = _WATCHDOG.remove_protected(str(p.get("exe_name", "")))
+        settings = load_settings()
+        settings["watchdog_custom_protected"] = status["custom_protected"]
+        save_settings(settings)
+        return status
 
     if method == "get_roblox_studio":
         return get_injected_roblox_status()

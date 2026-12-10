@@ -23,6 +23,7 @@ interface GameProfilesPageProps {
 
 interface StudioOptions {
   fps_cap: number;
+  quality_level: number;
   renderer: "d3d11" | "vulkan" | "opengl" | "auto";
   render_kilopixels: number;
   texture_quality: number;
@@ -42,6 +43,11 @@ interface RobloxStudioStatus {
   injected_paths: string[];
   injected_count: number;
   active_fflags: Record<string, unknown>;
+  log_verification?: {
+    verified: boolean;
+    active_version: string;
+    log_name: string;
+  };
 }
 
 interface GameStatus {
@@ -51,8 +57,9 @@ interface GameStatus {
 
 const DEFAULT_OPTS: StudioOptions = {
   fps_cap: 240,
+  quality_level: 3,
   renderer: "d3d11",
-  render_kilopixels: 0,
+  render_kilopixels: 921,
   texture_quality: 1,
   msaa_off: true,
   low_mesh_lod: true,
@@ -351,17 +358,24 @@ export function GameProfilesPage({
           </div>
         </div>
 
-        <span
-          className={`mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md ${
-            studio && studio.injected_count > 0
-              ? "bg-emerald-500/15 text-emerald-300"
-              : "bg-white/[0.05] text-zinc-400"
-          }`}
-        >
-          {studio && studio.injected_count > 0
-            ? `${studio.injected_count} Allowlist Flags Active`
-            : "Default (Not Injected)"}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {studio?.log_verification?.verified && (
+            <span className="mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300">
+              Roblox Log Verified ({studio.log_verification.active_version || "Loaded"})
+            </span>
+          )}
+          <span
+            className={`mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md ${
+              studio && studio.injected_count > 0
+                ? "bg-white/[0.08] text-white"
+                : "bg-white/[0.05] text-zinc-400"
+            }`}
+          >
+            {studio && studio.injected_count > 0
+              ? `${studio.injected_count} Allowlist Flags Active`
+              : "Default (Not Injected)"}
+          </span>
+        </div>
       </div>
 
       {/* 1-Click Quick FFlag Presets */}

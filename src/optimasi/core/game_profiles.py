@@ -367,8 +367,9 @@ def apply_game_windows_boost(profile_id: str, dry_run: bool = False) -> tuple[bo
 
 _DEFAULT_STUDIO_OPTIONS: dict[str, Any] = {
     "fps_cap": 240,
+    "quality_level": 3,  # 1-10 native Roblox SavedQualityLevel in GlobalBasicSettings_13.xml
     "renderer": "d3d11",  # d3d11 | vulkan | opengl | auto
-    "render_kilopixels": 0,  # 0=Native, 1440=900p, 921=720p, 480=540p Potato
+    "render_kilopixels": 921,  # 0=Native, 1440=900p, 921=720p, 480=540p Potato
     "texture_quality": 1,  # 0=Potato, 1=Low, 2=Medium, 3=High, -1=Default
     "msaa_off": True,
     "low_mesh_lod": True,
@@ -455,8 +456,12 @@ def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
     return fflags
 
 
-def set_roblox_xml_framerate_cap(fps_cap: int, dry_run: bool = False) -> tuple[bool, str]:
-    """Update native <int name='FramerateCap'> inside GlobalBasicSettings_13.xml (works on Roblox 2026!)."""
+def set_roblox_xml_framerate_cap(
+    fps_cap: int,
+    quality_level: int | None = None,
+    dry_run: bool = False,
+) -> tuple[bool, str]:
+    """Update native FramerateCap & SavedQualityLevel inside GlobalBasicSettings_13.xml."""
     import re
 
     local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
@@ -473,10 +478,49 @@ def set_roblox_xml_framerate_cap(fps_cap: int, dry_run: bool = False) -> tuple[b
         text,
         count=1,
     )
+    if quality_level is not None and 1 <= int(quality_level) <= 10:
+        new_text, _ = re.subn(
+            r'(<token\s+name="SavedQualityLevel">)\d+(</token>)',
+            rf"\g<1>{int(quality_level)}\g<2>",
+            new_text,
+            count=1,
+        )
     if count == 0:
         return False, "Tag FramerateCap tidak ditemukan di GlobalBasicSettings_13.xml."
     xml_path.write_text(new_text, encoding="utf-8")
-    return True, f"Native Roblox FramerateCap diset ke {fps_cap} FPS."
+    q_txt = f" · Quality {quality_level}/10" if quality_level else ""
+    return True, f"Native Roblox FramerateCap={fps_cap} FPS{q_txt}."
+
+
+def verify_latest_roblox_log() -> dict[str, Any]:
+    """Read the newest Roblox Player log to prove ClientAppSettings.json was actually loaded by Roblox."""
+    import re
+
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    logs_dir = local / "Roblox" / "logs"
+    if not logs_dir.exists():
+        return {"verified": False, "active_version": "", "log_name": ""}
+
+    player_logs = sorted(
+        logs_dir.glob("*_Player_*.log"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    if not player_logs:
+        return {"verified": False, "active_version": "", "log_name": ""}
+
+    latest = player_logs[0]
+    try:
+        head = latest.read_text(encoding="utf-8", errors="ignore")[:12000]
+        loaded = "LoadClientSettingsFromLocal" in head
+        ver_match = re.search(r"version-[a-f0-9]+", head)
+        return {
+            "verified": loaded,
+            "active_version": ver_match.group(0) if ver_match else "",
+            "log_name": latest.name,
+        }
+    except Exception:
+        return {"verified": False, "active_version": "", "log_name": latest.name}
 
 
 def toggle_roblox_smooth_textures(
@@ -547,6 +591,7 @@ def get_injected_roblox_status(target_dirs: list[Path] | None = None) -> dict[st
         "injected_paths": injected_paths,
         "injected_count": len(active_fflags),
         "active_fflags": active_fflags,
+        "log_verification": verify_latest_roblox_log(),
     }
 
 
@@ -578,7 +623,12 @@ def inject_custom_roblox_fflags(
         written += 1
 
     fps_val = int(merged_opts.get("fps_cap", 240))
-    ok_xml, msg_xml = set_roblox_xml_framerate_cap(fps_val, dry_run=False)
+    qual_val = merged_opts.get("quality_level")
+    ok_xml, msg_xml = set_roblox_xml_framerate_cap(
+        fps_val,
+        quality_level=int(qual_val) if qual_val is not None else None,
+        dry_run=False,
+    )
     toggle_roblox_smooth_textures(
         enable=bool(merged_opts.get("smooth_textures_mod", False)),
         target_dirs=dirs,
