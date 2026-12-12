@@ -63,3 +63,160 @@ body.hud-mode,
 body.hud-mode #root {
   background: transparent !important;
 }
+
+/* Control Center — industrial charcoal, square precision, one accent. */
+.op-shell {
+  color: #ecf0ec;
+  background: #101412;
+  --op-display: #edf0eb;
+  --op-muted: #a4afa7;
+  --op-line: #303a34;
+  --op-surface: #19201c;
+  --op-accent: #a4e3bd;
+  --op-warning: #f4c28b;
+}
+.op-shell button:focus-visible, .op-shell input:focus-visible, .op-shell [tabindex]:focus-visible {
+  outline: 2px solid var(--op-accent); outline-offset: 3px;
+}
+.op-titlebar { height: 58px; flex: 0 0 58px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 14px; background:#141a17; border-bottom:1px solid var(--op-line); }
+.op-brand, .op-title-actions, .op-window-controls { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.op-brand { gap: 9px; }
+.op-brand strong { display:block; font-size:14px; font-weight:700; line-height:1.18; letter-spacing:-.2px; }
+.op-brand small { display:block; color:var(--op-muted); font:9px "Cascadia Mono", monospace; letter-spacing:.12em; margin-top:3px; }
+.op-brandmark { width:31px;height:31px;display:grid;place-items:center; border:1px solid #395447;background:#263b30;color:var(--op-accent);border-radius:8px; }
+.op-version, .op-admin { color: var(--op-muted); font:10px "Cascadia Mono", monospace; white-space:nowrap; }
+.op-version { border:1px solid var(--op-line); border-radius:4px;padding:4px 5px; }
+.op-admin { display:flex;align-items:center;gap:4px; }
+.op-searchwrap { flex:1;max-width:450px;min-width:64px;position:relative; color:var(--op-muted); }
+.op-searchwrap input { height:34px; display:block; width:100%; border:1px solid var(--op-line); background:#101512; color:var(--op-display); padding:0 58px 0 32px; border-radius:6px; font-size:12px; }
+.op-search-icon { position:absolute;left:10px;top:10px;pointer-events:none; }
+.op-searchwrap kbd { position:absolute;right:8px;top:7px;font-size:10px;border:1px solid var(--op-line);border-radius:4px;padding:1px 4px;pointer-events:none; }
+.op-tool { width:30px;height:30px; display:grid;place-items:center;border:1px solid transparent;border-radius:6px;color:var(--op-muted);cursor:pointer; }
+.op-tool:hover, .op-tool[aria-pressed="true"] { color:var(--op-display); background:#25312a;border-color:var(--op-line); }
+.op-window-controls { border-left:1px solid var(--op-line); padding-left:6px;gap:2px; }
+.op-win-close:hover { background:#622c29;color:white; }
+.op-mode, .op-icon-accent { height:30px; display:inline-flex;align-items:center;gap:6px; border-radius:5px;padding:0 8px;background:#20382c;border:1px solid #355449;color:var(--op-accent);font-weight:650;font-size:11px;cursor:pointer; }
+.op-mode i,.op-engine i { width:6px;height:6px;border-radius:100%;background:currentColor;display:inline-block;flex:none; }
+.op-mode--live { background:#3a261e;border-color:#684133;color:var(--op-warning); }
+.op-sidebar { width:205px; background:#151b17; border-right:1px solid var(--op-line); padding:18px 10px 10px; }
+.op-nav-caption { padding:1px 8px 6px;color:#a4b0a7;font:10px "Cascadia Mono",monospace;letter-spacing:.13em;text-transform:uppercase; }
+.op-nav-btn { position:relative;display:flex;align-items:center;gap:9px;text-align:left;width:100%;height:34px;padding:0 9px;margin-bottom:2px;color:#aab5ad;border:1px solid transparent;border-radius:5px;font-size:12px;cursor:pointer; }
+.op-nav-btn svg { color:#889a90; }
+.op-nav-btn:hover,.op-nav-btn--active { background:#213027;color:var(--op-display);border-color:#303e35; }
+.op-nav-btn--active { box-shadow:inset 2px 0 var(--op-accent); }
+.op-nav-btn--active svg { color:var(--op-accent); }
+.op-sidebar-foot { margin-top:16px;border-top:1px solid var(--op-line);padding:12px 8px 3px;color:var(--op-muted);font-size:10px; }
+.op-workspace { background:#101512; }
+.op-scroll { padding:clamp(15px,2.2vw,32px); }
+.op-overview { max-width:1240px;margin-inline:auto;display:grid;gap:17px; }
+.op-overview-head { display:flex;justify-content:space-between;align-items:flex-end;gap:18px;padding-bottom:3px; }
+.op-overview-head h1 { margin:4px 0 1px;font-size:clamp(27px,3.2vw,43px);font-weight:680;letter-spacing:-.052em;line-height:1.12; }
+.op-kicker { display:inline-flex;align-items:center;gap:8px; color:var(--op-accent);font:10px "Cascadia Mono",monospace;letter-spacing:.16em; }
+.op-kicker>span { display:inline-block;width:14px;height:1px;background:var(--op-accent); }
+.op-subtitle { color:var(--op-muted);font-size:12px;overflow-wrap:anywhere; }
+.op-head-actions { display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:end; flex-shrink:0; }
+.op-btn { display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #405146;background:#242e27;color:var(--op-display);border-radius:5px;padding:6px 10px;min-height:33px;font-size:12px;font-weight:600;cursor:pointer; }
+.op-btn:hover { background:#34463a;border-color:#566f5e; }
+.op-btn:disabled { opacity:.47;cursor:not-allowed; }
+.op-btn--primary { background:var(--op-accent);border-color:var(--op-accent);color:#102218; }
+.op-btn--primary:hover { background:#c1efcf;color:#102218; }
+.op-btn--danger { background:#503123;border-color:#785344;color:#ffd7b4; }
+.op-btn--danger:hover { background:#6a3f2d; }
+.op-btn--icon { width:33px;padding:0; }
+.op-engine { display:inline-flex;align-items:center;gap:7px; font-size:11px;color:var(--op-warning); }
+.op-engine--connected { color:var(--op-accent); }
+.op-metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#1b241e;border:1px solid var(--op-line);border-radius:8px;overflow:hidden; }
+.op-metrics article { padding:12px 14px;min-width:0; }
+.op-metrics article+article { border-left:1px solid var(--op-line); }
+.op-metrics small { color:var(--op-muted);font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.op-metric-title { display:flex;align-items:center;gap:8px;color:#b8c3ba;font-size:12px; }
+.op-metric-title svg { color:var(--op-accent);flex-shrink:0; }
+.op-metric-val { font:600 27px/1.32 "Cascadia Mono","Consolas",monospace;letter-spacing:-.055em;font-variant-numeric:tabular-nums; }
+.op-metric-val span { color:var(--op-muted);font-size:13px;letter-spacing:0; }
+.op-board { display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:stretch; }
+.op-surface { background:var(--op-surface);border:1px solid var(--op-line);border-radius:8px;padding:15px;min-width:0; }
+.op-panel-head { display:flex;justify-content:space-between;align-items:flex-start;gap:10px; }
+.op-panel-head h2 { color:var(--op-display);font-size:16px;font-weight:670;letter-spacing:-.03em; }
+.op-panel-head p,.op-action-card>p,.op-note { color:var(--op-muted);font-size:11px;line-height:1.55;margin-top:3px; }
+.op-panel-icon { color:#8fae99;flex:none;margin-top:2px; }
+.op-chart { width:100%; }
+.op-trend { display:flex;gap:9px;margin-top:11px; }
+.op-scale { display:flex;flex-direction:column;justify-content:space-between;color:var(--op-muted);font:10px "Cascadia Mono",monospace;padding:8px 0 28px; }
+.op-plot { flex:1;min-width:0;position:relative; }
+.op-plot svg { display:block;width:100%;height:118px; }
+.op-gridline { stroke:#38473e;stroke-width:1;stroke-dasharray:3 5; }
+.op-trace { fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round; }
+.op-trace--cpu { stroke:#a4e3bd; }
+.op-trace--ram { stroke:#e1b88e; }
+.op-plot-empty { position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#b0beb5;font-size:11px;white-space:nowrap; }
+.op-axis,.op-legend { display:flex;justify-content:space-between;color:var(--op-muted);font:10px "Cascadia Mono",monospace; }
+.op-legend { margin-top:9px;justify-content:flex-start;align-items:center;gap:11px; }
+.op-legend span { display:inline-flex;gap:5px;align-items:center; }
+.op-legend i { width:7px;height:7px;border-radius:50%; }
+.op-key--cpu { background:#a4e3bd; }
+.op-key--ram { background:#e1b88e; }
+.op-network { margin-left:auto; }
+.op-action-card { border-color:#3f5b4a;background:#1b2a21;display:flex;flex-direction:column;gap:9px; }
+.op-action-card--live { background:#2c2520;border-color:#6a4938; }
+.op-action-label { color:var(--op-accent);font:10px "Cascadia Mono",monospace;letter-spacing:.1em; }
+.op-action-card--live .op-action-label { color:var(--op-warning); }
+.op-action-card h2 { margin-top:4px;font-size:19px; }
+.op-action-card>p { font-size:12px;max-width:31ch; }
+.op-action-row { display:flex;gap:7px; flex-wrap:wrap;align-items:center; }
+.op-action-card .op-action-row { margin-top:auto;padding-top:6px; }
+.op-preset-list,.op-audit { margin-top:11px;border-top:1px solid var(--op-line); }
+.op-preset { width:100%;padding:9px 4px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--op-line);text-align:left;color:var(--op-display);cursor:pointer; }
+.op-preset:hover { background:#24342a; }
+.op-preset strong,.op-preset small { display:block; }
+.op-preset strong { font-size:12px;font-weight:650; }
+.op-preset small { font-size:11px;line-height:1.34;color:var(--op-muted); }
+.op-preset-meta { display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--op-accent);font-size:10px; }
+.op-score { display:flex;align-items:baseline;gap:5px;margin-top:8px;color:var(--op-muted);font-size:11px; }
+.op-score strong { color:var(--op-display);font:670 33px/1.1 "Cascadia Mono",monospace; }
+.op-audit { max-height:185px;overflow:auto; }
+.op-audit>div,.op-review-items>div { display:flex;justify-content:space-between;align-items:flex-start;gap:9px;padding:6px 0;border-bottom:1px solid var(--op-line);font-size:11px; }
+.op-ok { color:var(--op-accent); }
+.op-warning { color:var(--op-warning); }
+.op-memory .op-action-row { margin-top:11px; }
+.op-journal-host { scroll-margin-top:14px; }
+.op-dialog { box-sizing:border-box;padding:18px;margin:auto;position:fixed;inset:0;width:min(530px,94vw);max-height:86vh;overflow:auto;color:var(--op-display);border:1px solid #496052;background:#1a241d;border-radius:8px; }
+.op-dialog::backdrop { background:#050b08b8; }
+.op-review-items { margin:13px 0 10px;padding:0 9px;max-height:40vh;overflow:auto;background:#111914;border:1px solid var(--op-line); }
+.op-dialog footer { margin-top:12px; }
+@media(max-width:1090px) { .op-admin { display:none; } }
+@media(max-width:840px) {
+  .op-sidebar { width:58px;padding:12px 7px; }
+  .op-sidebar-foot,.op-nav-text,.op-nav-caption,.op-brand strong span,.op-brand small,.op-version { display:none; }
+  .op-nav-btn { justify-content:center;padding:0; }
+  .op-titlebar { gap:8px; }
+}
+@media(max-width:650px) {
+  .op-board { grid-template-columns:minmax(0,1fr); }
+  .op-overview-head { align-items:flex-start;flex-direction:column;gap:6px; }
+  .op-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .op-metrics article:nth-child(3) { border-left:0; }
+  .op-metrics article:nth-child(n+3) { border-top:1px solid var(--op-line); }
+  .op-window-controls,.op-icon-accent,.op-searchwrap kbd { display:none; }
+  .op-searchwrap input { padding-right:8px; }
+}
+@media(prefers-reduced-motion:reduce) { .op-shell * { animation-duration:.01ms !important;transition-duration:.01ms !important;scroll-behavior:auto !important; } }
+.op-roblox-choice--selected { background:#24342a;color:var(--op-display);padding-inline:9px; }
+.op-roblox-choice:disabled { opacity:.65; }
+.op-roblox-details { margin-top:10px;font-size:11px;color:var(--op-muted); }
+.op-roblox-details summary { cursor:pointer;color:var(--op-accent); }
+.op-flag-values { display:grid;gap:5px;margin-top:6px; }
+.op-flag-values>div { display:flex;justify-content:space-between;gap:8px; }
+.op-flag-values code,.op-roblox-path { overflow-wrap:anywhere;font-size:10px; }
+.op-roblox-path { display:block;margin:8px 0;user-select:text; }
+.op-roblox-buttons { margin-top:14px; }
+.op-roblox-result { font-size:12px;margin-top:9px; }
+.op-roblox-targets { margin-top:8px; }
+.op-roblox-targets article { border-top:1px solid var(--op-line);padding:8px 0; }
+.op-roblox-targets h3,.op-roblox-tips h3 { font-size:12px;color:var(--op-display);font-weight:650; }
+.op-roblox-targets article>p { font-size:11px; }
+.op-roblox-steps { margin-top:10px;padding-left:20px;list-style:decimal;color:var(--op-muted);font-size:12px; }
+.op-roblox-steps li+li { margin-top:5px; }
+.op-roblox-tips { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px;margin-top:12px; }
+.op-roblox-tips article { border:1px solid var(--op-line);padding:8px;border-radius:6px; }
+.op-roblox-tips p { font-size:11px;color:var(--op-muted); }
+.op-roblox-tips .op-btn { margin-top:7px; }

@@ -367,33 +367,34 @@ def get_gpu_tweaks() -> list[Tweak]:
         ),
         Tweak(
             id="gpu_roblox_smooth_fflags",
-            name="Roblox Smooth 120 FPS Optimizer (FFlags + GPU/CPU Priority)",
+            name="Roblox Player: Tekstur 1",
             category=CATEGORY_GPU,
-            risk=RiskLevel.SAFE,
-            source="ADVAN 1701 / Bloxstrap FFlags",
-            description="Mengatur FFlags Roblox ke D3D11, target 120 FPS, mematikan PostFx & heavy shadow, serta memberi High-Perf GPU & CPU Priority ke Roblox.",
-            default_selected=True,
-            tags=["roblox", "fflags", "fps", "120fps", "660m"],
+            risk=RiskLevel.MODERATE,
+            source="Roblox Fast Flag Allowlist",
+            description="Hanya mengatur dua kunci tekstur Player. Mulai ulang untuk menguji hasilnya.",
+            default_selected=False,
+            tags=["roblox", "fflags", "texture"],
             apply_actions=[
-                FunctionAction(lambda **kw: [_run_roblox_fflags("smooth_660m", kw.get("dry_run", False))], "Apply Roblox Smooth 120 FPS FFlags"),
+                FunctionAction(lambda **kw: [_run_roblox_fflags("smooth_660m", kw.get("dry_run", False))], "Set Roblox Player texture 1"),
             ],
             revert_actions=[
-                FunctionAction(lambda **kw: [_revert_roblox_fflags(kw.get("dry_run", False))], "Restore Default Roblox FFlags"),
+                FunctionAction(lambda **kw: [_revert_roblox_fflags(kw.get("dry_run", False))], "Restore backed-up Roblox texture keys"),
             ],
         ),
         Tweak(
             id="gpu_roblox_ultra_fps",
-            name="Roblox Ultra FPS / Heavy Maps Mode (240 Cap + Low Textures)",
+            name="Roblox Player: Tekstur 0",
             category=CATEGORY_GPU,
-            risk=RiskLevel.SAFE,
-            source="Roblox Competitive FFlags",
-            description="Mode maksimal untuk map berat (Blox Fruits / Anime Defenders / Brookhaven): 240 FPS cap, D3D11, tanpa PostFx/Bloom, tekstur ringan.",
-            tags=["roblox", "fflags", "ultra", "240fps"],
+            risk=RiskLevel.MODERATE,
+            source="Roblox Fast Flag Allowlist",
+            description="Hanya mengatur dua kunci tekstur Player. Mulai ulang untuk menguji hasilnya.",
+            default_selected=False,
+            tags=["roblox", "fflags", "texture"],
             apply_actions=[
-                FunctionAction(lambda **kw: [_run_roblox_fflags("ultra_fps", kw.get("dry_run", False))], "Apply Roblox Ultra FPS FFlags"),
+                FunctionAction(lambda **kw: [_run_roblox_fflags("ultra_fps", kw.get("dry_run", False))], "Set Roblox Player texture 0"),
             ],
             revert_actions=[
-                FunctionAction(lambda **kw: [_revert_roblox_fflags(kw.get("dry_run", False))], "Restore Default Roblox FFlags"),
+                FunctionAction(lambda **kw: [_revert_roblox_fflags(kw.get("dry_run", False))], "Restore backed-up Roblox texture keys"),
             ],
         ),
         Tweak(
@@ -440,15 +441,18 @@ def get_gpu_tweaks() -> list[Tweak]:
 
 
 def _run_roblox_fflags(profile_key: str, dry_run: bool = False) -> str:
-    from optimasi.core.game_profiles import apply_game_windows_boost, apply_roblox_fflags
+    from optimasi.core.game_profiles import apply_roblox_fflags
 
-    _, m1 = apply_roblox_fflags(profile_key=profile_key, dry_run=dry_run)
-    _, m2 = apply_game_windows_boost("roblox", dry_run=dry_run)
-    return f"{m1} | {m2}"
+    ok, msg = apply_roblox_fflags(profile_key=profile_key, dry_run=dry_run)
+    if not ok and not dry_run:
+        raise RuntimeError(msg)
+    return msg
 
 
 def _revert_roblox_fflags(dry_run: bool = False) -> str:
     from optimasi.core.game_profiles import revert_roblox_fflags
 
-    _, msg = revert_roblox_fflags(dry_run=dry_run)
+    ok, msg = revert_roblox_fflags(dry_run=dry_run)
+    if not ok and not dry_run:
+        raise RuntimeError(msg)
     return msg

@@ -53,7 +53,7 @@ from optimasi.core.game_profiles import (
     ROBLOX_FFLAGS_PROFILES,
     apply_game_windows_boost,
     apply_roblox_fflags,
-    auto_reinject_roblox_if_needed,
+    get_roblox_fflag_status,
     clean_roblox_cache,
     discover_game_profile_exes,
     find_roblox_version_dirs,
@@ -138,7 +138,6 @@ def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
     import psutil as _psutil
 
     last_periodic = time.monotonic()
-    last_roblox_check = 0.0
     last_mem_check = 0.0
     while True:
         time.sleep(1.5)
@@ -148,15 +147,6 @@ def _run_memory_mode_daemon(emit_cb: Callable[[dict[str, Any]], None]) -> None:
             _WATCHDOG.tick(log_cb=lambda m: emit_cb({"event": "log", "line": m}))
         except Exception:
             pass
-        # Check if Roblox updated to a new version-* folder every 30s and auto-reinject FFlags
-        if (now - last_roblox_check) >= 30.0:
-            last_roblox_check = now
-            try:
-                rbx_msg = auto_reinject_roblox_if_needed()
-                if rbx_msg:
-                    emit_cb({"event": "log", "line": rbx_msg})
-            except Exception:
-                pass
         if (now - last_mem_check) < 5.0:
             continue
         last_mem_check = now
@@ -385,7 +375,7 @@ def handle_request(
         executor = TweakExecutor(dry_run=dry_run, log_cb=log_cb)
         summary = executor.run_tweaks(tweaks, revert=False)
         result = dataclasses.asdict(summary)
-        # If ADVAN 1701 Roblox preset, also apply Roblox Smooth 120 FPS & game boost
+        # Legacy bundles include separate Windows GPU changes, unlike texture profiles.
         if preset_id in ("advan_roblox_gaming", "advan_1701_brutal"):
             ok_rb, msg_rb = apply_roblox_fflags("smooth_660m", dry_run=dry_run)
             log_cb(f"[ROBLOX] {msg_rb}")
@@ -542,34 +532,29 @@ def handle_request(
         save_settings(settings)
         return status
 
+    if method == "get_roblox_fflag_status":
+        return get_roblox_fflag_status(str(p.get("profile_key", "smooth_660m")))
+
     if method == "get_roblox_studio":
         return get_injected_roblox_status()
 
-    if method == "inject_roblox_studio":
-        options = dict(p.get("options") or {})
-        dry_run = bool(p.get("dry_run", False))
-        ok, msg, fflags = inject_custom_roblox_fflags(options, dry_run=dry_run)
+    if method in ("apply_roblox_profile", "revert_roblox_profile", "inject_roblox_studio"):
+        # Only an explicit JSON false opts into disk writes.
+        dry_run = p.get("dry_run") is not False
+        extra = {}
+        if method == "inject_roblox_studio":
+            options = dict(p.get("options") or {})
+            ok, msg, flags = inject_custom_roblox_fflags(options, dry_run=dry_run)
+            extra = {"injected_count": len(flags) if ok and not dry_run else 0,
+                     "active_fflags": flags if ok and not dry_run else {}}
+        elif method == "apply_roblox_profile":
+            key = str(p.get("profile_key", "smooth_660m"))
+            ok, msg = apply_roblox_fflags(key, dry_run=dry_run)
+        else:
+            ok, msg = revert_roblox_fflags(dry_run=dry_run)
         log_cb(msg)
-        return {
-            "ok": ok,
-            "message": msg,
-            "injected_count": len(fflags),
-            "active_fflags": fflags,
-        }
-
-    if method == "apply_roblox_profile":
-        key = str(p.get("profile_key", "smooth_660m"))
-        dry_run = bool(p.get("dry_run", False))
-        ok1, msg1 = apply_roblox_fflags(key, dry_run=dry_run)
-        log_cb(msg1)
-        ok2, msg2 = apply_game_windows_boost("roblox", dry_run=dry_run)
-        log_cb(msg2)
-        return {"ok": ok1 and ok2, "message": f"{msg1} | {msg2}"}
-
-    if method == "revert_roblox_profile":
-        ok, msg = revert_roblox_fflags(dry_run=bool(p.get("dry_run", False)))
-        log_cb(msg)
-        return {"ok": ok, "message": msg}
+        return {"ok": ok, "message": msg, "dry_run": dry_run,
+                "game_effect_verified": False, **extra}
 
     if method == "clean_roblox_cache":
         deleted, mb = clean_roblox_cache(dry_run=bool(p.get("dry_run", False)), log_cb=log_cb)

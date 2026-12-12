@@ -1,18 +1,10 @@
+import { useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  Activity,
-  Minus,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Square,
-  Terminal,
-  X,
-} from "lucide-react";
+import { Activity, Command, Minus, Search, ShieldCheck, ShieldOff, Square, Terminal, X } from "lucide-react";
 
 interface TitlebarProps {
   version: string;
-  isAdmin: boolean;
+  isAdmin?: boolean;
   dryRun: boolean;
   onToggleDryRun: () => void;
   hudActive: boolean;
@@ -26,136 +18,50 @@ interface TitlebarProps {
 }
 
 export function Titlebar({
-  version,
-  isAdmin,
-  dryRun,
-  onToggleDryRun,
-  hudActive,
-  onToggleHud,
-  consoleOpen,
-  onToggleConsole,
-  searchQuery,
-  onSearchChange,
-  updateAvailable,
-  onOpenUpdates,
+  version, isAdmin, dryRun, onToggleDryRun, hudActive, onToggleHud, consoleOpen,
+  onToggleConsole, searchQuery, onSearchChange, updateAvailable, onOpenUpdates,
 }: TitlebarProps) {
-  const win = getCurrentWindow();
-
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault(); search.current?.focus(); search.current?.select();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   return (
-    <header
-      data-tauri-drag-region
-      className="h-11 shrink-0 bg-[#09090B] border-b border-white/[0.07] flex items-center justify-between px-3.5 gap-3 select-none"
-    >
-      {/* Brand */}
-      <div data-tauri-drag-region className="flex items-center gap-2.5 min-w-0">
-        <div className="w-5 h-5 rounded-md bg-white text-[#09090B] flex items-center justify-center font-bold text-[11px] tracking-tighter">
-          O
-        </div>
-        <span
-          data-tauri-drag-region
-          className="text-[13px] font-semibold tracking-[-0.02em] text-[#FAFAFA]"
-        >
-          Optimasi
-        </span>
-        <span className="mono-num text-[10px] px-1.5 py-0.5 rounded bg-white/[0.05] text-[#A1A1AA]">
-          {version}
-        </span>
-        {isAdmin ? (
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400">
-            <ShieldCheck className="w-3 h-3" />
-            Admin
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400">
-            <ShieldAlert className="w-3 h-3" />
-            Standard
-          </span>
-        )}
-        {updateAvailable && (
-          <button
-            onClick={onOpenUpdates}
-            className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white text-[#09090B] hover:bg-zinc-200 cursor-pointer"
-          >
-            Update v{updateAvailable}
-          </button>
-        )}
+    <header data-tauri-drag-region className="op-titlebar">
+      <div data-tauri-drag-region className="op-brand">
+        <span className="op-brandmark" data-tauri-drag-region><Command size={17} /></span>
+        <div data-tauri-drag-region><strong data-tauri-drag-region>Optimasi<span> Windows</span></strong><small data-tauri-drag-region>CONTROL SURFACE</small></div>
+        <span className="op-version" data-tauri-drag-region>{version}</span>
       </div>
-
-      {/* Command Search */}
-      <div className="flex-1 max-w-sm relative">
-        <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          value={searchQuery}
+      <div className="op-searchwrap">
+        <Search size={14} className="op-search-icon" />
+        <input ref={search} type="search" aria-label="Search tweaks" value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search 71 tweaks, brutal, roblox, ram..."
-          className="w-full h-7 pl-8.5 pr-3 rounded-md bg-white/[0.04] border border-white/[0.07] text-[12px] text-[#FAFAFA] placeholder:text-zinc-500 focus:outline-none focus:border-white/25 focus:bg-white/[0.06]"
-        />
+          onKeyDown={(e) => { if (e.key === "Escape") { onSearchChange(""); e.currentTarget.blur(); } }}
+          placeholder="Find a tweak…" />
+        <kbd aria-hidden="true">Ctrl K</kbd>
       </div>
-
-      {/* Utility Controls */}
-      <div className="flex items-center gap-1.5">
-        <button
-          onClick={onToggleDryRun}
-          title="Simulate tweaks safely without modifying Windows"
-          className={`h-7 px-2.5 rounded-md text-[11px] font-medium border cursor-pointer ${
-            dryRun
-              ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
-              : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-zinc-100 hover:border-white/15"
-          }`}
-        >
-          {dryRun ? "Dry-Run" : "Live"}
+      <div className="op-title-actions">
+        {updateAvailable && <button type="button" className="op-icon-accent" onClick={onOpenUpdates}>Update {updateAvailable}</button>}
+        {typeof isAdmin === "boolean" && <span className="op-admin" title={isAdmin ? "Running as administrator" : "Running as a standard user"}>
+          {isAdmin ? <ShieldCheck size={13} /> : <ShieldOff size={13} />} {isAdmin ? "Admin" : "Standard"}
+        </span>}
+        <button type="button" onClick={onToggleDryRun} className={`op-mode ${dryRun ? "" : "op-mode--live"}`}
+          title={dryRun ? "Switch to live mode" : "Switch back to preview mode"} aria-label={dryRun ? "Mode: Preview. Switch to Live" : "Mode: Live. Switch to Preview"}>
+          <i /> {dryRun ? "Preview" : "Live"}
         </button>
-
-        <button
-          onClick={onToggleHud}
-          title="Always-On-Top Mini Telemetry HUD"
-          className={`h-7 px-2.5 rounded-md text-[11px] font-medium border inline-flex items-center gap-1.5 cursor-pointer ${
-            hudActive
-              ? "bg-white text-[#09090B] border-white"
-              : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-zinc-100 hover:border-white/15"
-          }`}
-        >
-          <Activity className="w-3 h-3" />
-          HUD
-        </button>
-
-        <button
-          onClick={onToggleConsole}
-          title="Toggle Output Log"
-          className={`h-7 px-2.5 rounded-md text-[11px] font-medium border inline-flex items-center gap-1.5 cursor-pointer ${
-            consoleOpen
-              ? "bg-white/[0.12] border-white/20 text-white"
-              : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-zinc-100 hover:border-white/15"
-          }`}
-        >
-          <Terminal className="w-3 h-3" />
-          Log
-        </button>
-
-        <div className="w-px h-4 bg-white/[0.08] mx-1" />
-
-        <button
-          onClick={() => win.minimize()}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
-          title="Minimize"
-        >
-          <Minus className="w-3.5 h-3.5" />
-        </button>
-        <button
-          onClick={() => win.toggleMaximize()}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
-          title="Maximize"
-        >
-          <Square className="w-3 h-3" />
-        </button>
-        <button
-          onClick={() => win.close()}
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:bg-rose-500/85 hover:text-white cursor-pointer"
-          title="Minimize to Background Tray (Ultra-Low RAM Mode)"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <button type="button" className="op-tool" onClick={onToggleHud} title="Toggle mini HUD" aria-label="Toggle mini HUD" aria-pressed={hudActive}><Activity size={15} /></button>
+        <button type="button" className="op-tool" onClick={onToggleConsole} title="Toggle engine output" aria-label="Toggle engine output" aria-pressed={consoleOpen}><Terminal size={15} /></button>
+        <div className="op-window-controls">
+          <button type="button" className="op-tool" onClick={() => void getCurrentWindow().minimize()} aria-label="Minimize"><Minus size={14} /></button>
+          <button type="button" className="op-tool" onClick={() => void getCurrentWindow().toggleMaximize()} aria-label="Maximize or restore"><Square size={12} /></button>
+          <button type="button" className="op-tool op-win-close" onClick={() => void getCurrentWindow().close()} aria-label="Close window"><X size={15} /></button>
+        </div>
       </div>
     </header>
   );

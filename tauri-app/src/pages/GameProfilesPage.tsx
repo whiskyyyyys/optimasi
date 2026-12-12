@@ -1,651 +1,217 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  Code2,
-  Flame,
-  Gamepad2,
-  Info,
-  RotateCcw,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
-  Zap,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, CircleAlert, FileCheck2, Gamepad2, Info, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
 import { rpcCall } from "../api/rpc";
-import type { RecommendedGame, RobloxProfile } from "../types";
+import type { RecommendedGame } from "../types";
 
-interface GameProfilesPageProps {
-  robloxProfiles: RobloxProfile[];
+interface Props {
   recommendedGames: RecommendedGame[];
   dryRun: boolean;
   onNotify: (type: "info" | "success" | "warning" | "error", title: string, detail?: string) => void;
 }
-
-interface StudioOptions {
-  fps_cap: number;
-  quality_level: number;
-  renderer: "d3d11" | "vulkan" | "opengl" | "auto";
-  render_kilopixels: number;
-  texture_quality: number;
-  msaa_off: boolean;
-  low_mesh_lod: boolean;
-  alt_enter_fullscreen: boolean;
-  disable_dpi_scale: boolean;
-  stop_grass_motion: boolean;
-  smooth_textures_mod: boolean;
-  auto_reinject: boolean;
-  custom_json: string;
+type ProfileId = "smooth_660m" | "ultra_fps";
+type State = "missing" | "invalid" | "match" | "different";
+type Flag = boolean | number | string;
+interface Target {
+  path: string;
+  state: State;
+  managed_flags: Record<string, Flag>;
+  other_count: number;
+  backup: boolean;
+}
+interface Report {
+  profile_key: ProfileId;
+  targets: Target[];
+  expected_flags: Record<string, Flag>;
+  game_effect_verified: false;
+  message: string;
+}
+interface Result {
+  ok: boolean;
+  message: string;
+  dry_run?: boolean;
+  game_effect_verified?: false;
 }
 
-interface RobloxStudioStatus {
-  options: StudioOptions;
-  roblox_dirs: string[];
-  injected_paths: string[];
-  injected_count: number;
-  active_fflags: Record<string, unknown>;
-  log_verification?: {
-    verified: boolean;
-    active_version: string;
-    log_name: string;
-  };
-}
-
-interface GameStatus {
-  roblox_dirs: string[];
-  detected_exes: Record<string, string[]>;
-}
-
-const DEFAULT_OPTS: StudioOptions = {
-  fps_cap: 240,
-  quality_level: 3,
-  renderer: "d3d11",
-  render_kilopixels: 921,
-  texture_quality: 1,
-  msaa_off: true,
-  low_mesh_lod: true,
-  alt_enter_fullscreen: true,
-  disable_dpi_scale: true,
-  stop_grass_motion: true,
-  smooth_textures_mod: false,
-  auto_reinject: true,
-  custom_json: "{}",
-};
-
-const QUICK_STUDIO_PRESETS: {
-  id: string;
-  label: string;
-  tag: string;
-  desc: string;
-  opts: Partial<StudioOptions>;
-}[] = [
-  {
-    id: "smooth_660m",
-    label: "Smooth 120–240 FPS (ADVAN 1701)",
-    tag: "BALANCED",
-    desc: "Native Res · D3D11 · MSAA Off · Low Mesh LOD · Tex Low",
-    opts: {
-      fps_cap: 240,
-      renderer: "d3d11",
-      render_kilopixels: 0,
-      texture_quality: 1,
-      msaa_off: true,
-      low_mesh_lod: true,
-      alt_enter_fullscreen: true,
-      disable_dpi_scale: true,
-      stop_grass_motion: true,
-      smooth_textures_mod: false,
-    },
-  },
-  {
-    id: "competitive_pvp",
-    label: "Competitive 720p Boost (Blox Fruits)",
-    tag: "HIGH FPS",
-    desc: "720p Scale (921kp) · MSAA Off · LOD 0 · Tex Potato · 240 Cap",
-    opts: {
-      fps_cap: 240,
-      renderer: "d3d11",
-      render_kilopixels: 921,
-      texture_quality: 0,
-      msaa_off: true,
-      low_mesh_lod: true,
-      alt_enter_fullscreen: true,
-      disable_dpi_scale: true,
-      stop_grass_motion: true,
-      smooth_textures_mod: false,
-    },
-  },
-  {
-    id: "ultra_potato",
-    label: "Ultra Brutal Potato + Smooth Plastic",
-    tag: "MAX FPS",
-    desc: "540p Scale (480kp) · Hapus Tekstur Material · MSAA Off · LOD 0",
-    opts: {
-      fps_cap: 240,
-      renderer: "d3d11",
-      render_kilopixels: 480,
-      texture_quality: 0,
-      msaa_off: true,
-      low_mesh_lod: true,
-      alt_enter_fullscreen: true,
-      disable_dpi_scale: true,
-      stop_grass_motion: true,
-      smooth_textures_mod: true,
-    },
-  },
+const PROFILES: { id: ProfileId; name: string; note: string }[] = [
+  { id: "smooth_660m", name: "Balanced textures", note: "A modest texture override. Start here on integrated graphics." },
+  { id: "ultra_fps", name: "Lower textures", note: "Lower texture detail. This does not raise or unlock the FPS cap." },
 ];
-
-function ToggleRow({
-  label,
-  desc,
-  checked,
-  onChange,
-  highlight,
-}: {
-  label: string;
-  desc: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      onClick={() => onChange(!checked)}
-      className={`px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-white/[0.025] ${
-        highlight ? "bg-emerald-500/[0.04]" : ""
-      }`}
-    >
-      <div className="min-w-0">
-        <div className="text-[12px] font-medium text-white">{label}</div>
-        <div className="text-[11px] text-zinc-500">{desc}</div>
-      </div>
-      <div
-        className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-          checked ? "bg-white" : "bg-white/[0.12]"
-        }`}
-      >
-        <div
-          className={`w-4 h-4 rounded-full transition-transform ${
-            checked ? "translate-x-4 bg-[#09090B]" : "translate-x-0 bg-zinc-400"
-          }`}
-        />
-      </div>
-    </div>
-  );
+const STATES: Record<State, string> = {
+  missing: "No override file",
+  invalid: "Invalid or unreadable JSON",
+  match: "Matches this profile on disk",
+  different: "Different values on disk",
+};
+function shownVersion(path: string) {
+  return path.match(/(?:^|[\/\\])(version-[^\/\\]+)/i)?.[1] ?? "Roblox Player";
 }
 
-export function GameProfilesPage({
-  recommendedGames,
-  dryRun,
-  onNotify,
-}: GameProfilesPageProps) {
-  const [status, setStatus] = useState<GameStatus | null>(null);
-  const [studio, setStudio] = useState<RobloxStudioStatus | null>(null);
-  const [opts, setOpts] = useState<StudioOptions>(DEFAULT_OPTS);
-  const [showRawJson, setShowRawJson] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const loadAll = useCallback(async () => {
+export function GameProfilesPage({ dryRun, recommendedGames, onNotify }: Props) {
+  const [profile, setProfile] = useState<ProfileId>("smooth_660m");
+  const [report, setReport] = useState<Report | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<"apply" | "restore" | "cache" | "game" | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const epoch = useRef(0);
+  const scan = useCallback(async () => {
+    const seq = ++epoch.current;
+    setLoading(true);
+    setError("");
+    setReport(null);
     try {
-      const [gs, st] = await Promise.all([
-        rpcCall<GameStatus>("get_game_status"),
-        rpcCall<RobloxStudioStatus>("get_roblox_studio"),
-      ]);
-      setStatus(gs);
-      setStudio(st);
-      if (st?.options) {
-        setOpts({ ...DEFAULT_OPTS, ...st.options });
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
-
-  const handleInject = async (overrideOpts?: StudioOptions) => {
-    const payload = overrideOpts || opts;
-    try {
-      const parsed = JSON.parse(payload.custom_json || "{}");
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-        onNotify("error", "JSON tidak valid", "Custom FFlags harus berupa object JSON: { ... }");
+      const r = await rpcCall<Report>("get_roblox_fflag_status", { profile_key: profile });
+      if (epoch.current !== seq) return;
+      if (!r || r.profile_key !== profile || !Array.isArray(r.targets) || typeof r.expected_flags !== "object" || !r.expected_flags) {
+        setError("This engine does not support the Player file check. Rebuild the bundled sidecar before applying a profile.");
         return;
       }
+      setReport(r);
     } catch (e) {
-      onNotify("error", "Format JSON salah", String(e));
-      return;
-    }
-
-    setBusy("inject");
-    try {
-      const res = await rpcCall<{ ok: boolean; message: string; injected_count: number }>(
-        "inject_roblox_studio",
-        { options: payload, dry_run: dryRun }
-      );
-      onNotify(res.ok ? "success" : "warning", "Roblox FFlag Injector", res.message);
-      await loadAll();
-    } catch (e) {
-      onNotify("error", "Inject FFlags gagal", String(e));
+      if (epoch.current === seq) {
+        const reason = String(e);
+        setError(/unknown method|method not found/i.test(reason)
+          ? "This engine does not support the Player file check. Rebuild the bundled sidecar before applying a profile."
+          : `Could not read the Player configuration. ${reason}`);
+      }
     } finally {
-      setBusy(null);
+      if (epoch.current === seq) setLoading(false);
     }
-  };
+  }, [profile]);
+  useEffect(() => {
+    void scan();
+    return () => { ++epoch.current; };
+  }, [scan]);
 
-  const handleApplyQuickPreset = async (preset: (typeof QUICK_STUDIO_PRESETS)[number]) => {
-    const next: StudioOptions = { ...opts, ...preset.opts };
-    setOpts(next);
-    await handleInject(next);
-  };
+  const usable = !!report?.targets.length && report.targets.every((t) => t.state !== "invalid");
+  const hasBackup = !!report?.targets.some((t) => t.backup);
+  const matching = !!report?.targets.length && report.targets.every((t) => t.state === "match");
 
-  const revertRoblox = async () => {
-    setBusy("revert_roblox");
+  async function run(action: "apply" | "restore", simulate: boolean) {
+    if (busy || loading || (!simulate && dryRun) || (action === "apply" && !usable) ||
+      (action === "restore" && (!hasBackup || !usable))) return;
+    if (!simulate && !window.confirm(action === "apply"
+      ? "Write these supported texture settings? Close Roblox Player first, then reopen it to test."
+      : "Restore the managed texture values from Optimasi’s backup? Close Roblox Player first.")) return;
+    setBusy(action);
+    setResult(null);
     try {
-      const res = await rpcCall<{ ok: boolean; message: string }>("revert_roblox_profile", {
-        dry_run: dryRun,
-      });
-      onNotify("info", "Roblox Defaults Restored", res.message);
-      await loadAll();
+      const r = await rpcCall<Result>(action === "apply" ? "apply_roblox_profile" : "revert_roblox_profile",
+        action === "apply" ? { profile_key: profile, dry_run: simulate } : { dry_run: simulate });
+      if (!r || typeof r.ok !== "boolean") throw Error("The engine returned no action result.");
+      setResult({ ...r, dry_run: simulate });
+      onNotify(r.ok ? "success" : "warning", simulate ? "Roblox preview" : "Roblox configuration", r.message);
+      await scan();
     } catch (e) {
-      onNotify("error", "Revert failed", String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+      const message = String(e);
+      setResult({ ok: false, message });
+      onNotify("error", "Could not complete the Roblox action", message);
+    } finally { setBusy(null); }
+  }
 
-  const cleanCache = async () => {
-    setBusy("clean_roblox");
+  async function cleanCache() {
+    if (busy) return;
+    if (!dryRun && !window.confirm("Clean the Roblox cache? This does not change FastFlags or the FPS limit.")) return;
+    setBusy("cache");
     try {
-      const res = await rpcCall<{ deleted: number; freed_mb: number }>("clean_roblox_cache", {
-        dry_run: dryRun,
-      });
-      onNotify("success", "Roblox Cache Cleaned", `Removed ${res.deleted} files (${res.freed_mb} MB freed).`);
-    } catch (e) {
-      onNotify("error", "Cache clean failed", String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+      const r = await rpcCall<{ deleted?: number; freed_mb?: number; message?: string }>("clean_roblox_cache", { dry_run: dryRun });
+      const count = r.deleted ?? 0;
+      const size = (r.freed_mb ?? 0).toFixed(1);
+      onNotify("info", dryRun ? "Cache clean preview" : "Cache cleanup finished",
+        r.message ?? `${count} ${dryRun ? "candidate" : "removed"} files · ${size} MB`);
+    } catch (e) { onNotify("error", "Cache cleanup failed", String(e)); }
+    finally { setBusy(null); }
+  }
 
-  const boostGame = async (profileId: string, name: string) => {
-    setBusy(profileId);
+  async function runWindowsProfile(game: RecommendedGame) {
+    if (busy || game.profile_id === "roblox") return;
+    if (!dryRun && !window.confirm(`Apply the existing Windows graphics and CPU preferences for ${game.name}?`)) return;
+    setBusy("game");
     try {
-      const res = await rpcCall<{ ok: boolean; message: string }>("boost_game_profile", {
-        profile_id: profileId,
-        dry_run: dryRun,
-      });
-      onNotify(res.ok ? "success" : "warning", `Boosted ${name}`, res.message);
-    } catch (e) {
-      onNotify("error", "Game boost failed", String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+      const r = await rpcCall<Result>("boost_game_profile", { profile_id: game.profile_id, dry_run: dryRun });
+      onNotify(r.ok ? "info" : "warning", dryRun ? "Windows profile preview" : "Windows profile result", r.message);
+    } catch (e) { onNotify("error", "Windows profile failed", String(e)); }
+    finally { setBusy(null); }
+  }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3 pb-4 border-b border-white/[0.08]">
-        <div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-400">
-            100% 2026 Roblox Official Allowlist · Native XML FPS Cap · Tanpa Bloxstrap
-          </div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-white mt-0.5">
-            Roblox FFlag Studio &amp; Game Profiles
-          </h1>
-          <p className="text-[12px] text-zinc-400 mt-0.5">
-            Hanya menggunakan FastFlag yang 100% lolos Allowlist Roblox 2026 + Native FramerateCap + Smooth Plastic Mod
-          </p>
+    <div className="op-overview">
+      <header className="op-overview-head">
+        <div><div className="op-kicker"><span /> ROBLOX PLAYER</div><h1>Roblox Config Check</h1>
+          <p className="op-subtitle">Texture profiles with on-disk verification. No FPS unlock or client asset changes.</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={cleanCache}
-            disabled={busy !== null}
-            className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[12px] font-medium text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Clean Cache
-          </button>
-          <button
-            onClick={revertRoblox}
-            disabled={busy !== null}
-            className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[12px] font-medium text-zinc-300 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Default
-          </button>
-          <button
-            onClick={() => handleInject()}
-            disabled={busy !== null}
-            className="h-8 px-4 rounded-lg bg-white hover:bg-zinc-200 text-[#09090B] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <Flame className="w-3.5 h-3.5 text-rose-600 fill-rose-600" />
-            {busy === "inject" ? "Injecting..." : "Inject & Terapkan"}
-          </button>
-        </div>
-      </div>
-
-      {/* Important Info Banner */}
-      <div className="rounded-xl bg-white/[0.03] border border-white/[0.08] px-4 py-3 flex items-start gap-2.5 text-[12px] text-zinc-300">
-        <Info className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-        <div>
-          <span className="font-semibold text-white">Penting:</span> Tutup &amp; buka ulang Roblox setelah klik{" "}
-          <span className="text-white font-medium">Inject &amp; Terapkan</span>. Semua opsi di bawah ini{" "}
-          <span className="text-emerald-400 font-medium">100% lolos Allowlist Roblox 2026</span> (flag lama seperti
-          Gray Sky / DisablePostFx sudah diblokir permanen oleh Roblox). Untuk efek paling kerasa langsung, coba{" "}
-          <span className="text-white font-medium">Render Scale 720p/540p</span> +{" "}
-          <span className="text-white font-medium">Smooth Plastic Texture Mod</span> +{" "}
-          <span className="text-white font-medium">Alt+Enter Fullscreen</span>!
-        </div>
-      </div>
-
-      {/* Live Official Roblox Detection Bar */}
-      <div className="rounded-xl bg-[#111114] border border-white/[0.07] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <ShieldCheck
-            className={`w-4 h-4 shrink-0 ${
-              studio && studio.injected_count > 0 ? "text-emerald-400" : "text-zinc-500"
-            }`}
-          />
-          <div className="min-w-0">
-            <div className="text-[11px] text-zinc-500">Official Roblox Path</div>
-            <div className="mono-num text-[12px] text-zinc-200 truncate">
-              {studio?.roblox_dirs?.length
-                ? studio.roblox_dirs.join(" · ")
-                : "Belum terdeteksi (buka Roblox sekali)"}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {studio?.log_verification?.verified && (
-            <span className="mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-300">
-              Roblox Log Verified ({studio.log_verification.active_version || "Loaded"})
-            </span>
-          )}
-          <span
-            className={`mono-num text-[11px] font-semibold px-2.5 py-1 rounded-md ${
-              studio && studio.injected_count > 0
-                ? "bg-white/[0.08] text-white"
-                : "bg-white/[0.05] text-zinc-400"
-            }`}
-          >
-            {studio && studio.injected_count > 0
-              ? `${studio.injected_count} Allowlist Flags Active`
-              : "Default (Not Injected)"}
-          </span>
-        </div>
-      </div>
-
-      {/* 1-Click Quick FFlag Presets */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-        {QUICK_STUDIO_PRESETS.map((p) => (
-          <button
-            key={p.id}
-            disabled={busy !== null}
-            onClick={() => handleApplyQuickPreset(p)}
-            className="text-left p-3.5 rounded-xl bg-[#111114] border border-white/[0.07] hover:border-white/25 hover:bg-white/[0.03] cursor-pointer space-y-1.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-white inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-zinc-400" />
-                {p.label}
-              </span>
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/[0.08] text-zinc-200">
-                {p.tag}
-              </span>
-            </div>
-            <div className="mono-num text-[11px] text-zinc-500">{p.desc}</div>
-          </button>
-        ))}
-      </div>
-
-      {/* Visual FFlag Controls */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Core Selectors */}
-        <div className="lg:col-span-6 rounded-xl bg-[#111114] border border-white/[0.07] p-4 space-y-4">
-          <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
-            Verified Allowlist Graphics &amp; FPS
-          </div>
-
-          {/* Native XML FPS Cap */}
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-zinc-200">
-              Native FPS Cap (GlobalBasicSettings_13.xml)
-            </label>
-            <div className="grid grid-cols-4 gap-1.5">
-              {[60, 120, 144, 240].map((fps) => (
-                <button
-                  key={fps}
-                  onClick={() => setOpts((o) => ({ ...o, fps_cap: fps }))}
-                  className={`h-8 rounded-lg mono-num text-[12px] font-semibold border cursor-pointer ${
-                    opts.fps_cap === fps
-                      ? "bg-white text-[#09090B] border-white"
-                      : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {fps} FPS
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Dynamic Render Scale (KiloPixels — HUGE visible FPS boost!) */}
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-zinc-200">
-              Render Resolution Scale (DFIntDebugDynamicRenderKiloPixels)
-            </label>
-            <div className="grid grid-cols-4 gap-1.5">
-              {[
-                [0, "Native"],
-                [1440, "900p"],
-                [921, "720p Fast"],
-                [480, "540p Max"],
-              ].map(([val, lbl]) => (
-                <button
-                  key={String(val)}
-                  onClick={() => setOpts((o) => ({ ...o, render_kilopixels: Number(val) }))}
-                  className={`h-8 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    opts.render_kilopixels === val
-                      ? "bg-white text-[#09090B] border-white font-semibold"
-                      : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Renderer */}
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-zinc-200">Graphics API (Renderer)</label>
-            <div className="grid grid-cols-4 gap-1.5">
-              {(
-                [
-                  ["d3d11", "D3D11"],
-                  ["vulkan", "Vulkan"],
-                  ["opengl", "OpenGL"],
-                  ["auto", "Auto"],
-                ] as const
-              ).map(([val, lbl]) => (
-                <button
-                  key={val}
-                  onClick={() => setOpts((o) => ({ ...o, renderer: val }))}
-                  className={`h-8 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    opts.renderer === val
-                      ? "bg-white text-[#09090B] border-white font-semibold"
-                      : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Texture Quality */}
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-medium text-zinc-200">Texture Quality Override</label>
-            <div className="grid grid-cols-5 gap-1.5">
-              {[
-                [0, "Potato"],
-                [1, "Low"],
-                [2, "Med"],
-                [3, "High"],
-                [-1, "Auto"],
-              ].map(([val, lbl]) => (
-                <button
-                  key={String(val)}
-                  onClick={() => setOpts((o) => ({ ...o, texture_quality: Number(val) }))}
-                  className={`h-8 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    opts.texture_quality === val
-                      ? "bg-white text-[#09090B] border-white font-semibold"
-                      : "bg-white/[0.03] border-white/[0.07] text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Feature Switches */}
-        <div className="lg:col-span-6 rounded-xl bg-[#111114] border border-white/[0.07] divide-y divide-white/[0.06] overflow-hidden flex flex-col justify-between">
-          <ToggleRow
-            label="Smooth Plastic Texture Mod (Langsung Terlihat!)"
-            desc="Pindahkan tekstur PBR berat ke backup agar map jadi mulus & FPS melonjak (1-klik Reset)"
-            checked={opts.smooth_textures_mod}
-            onChange={(v) => setOpts((o) => ({ ...o, smooth_textures_mod: v }))}
-            highlight
-          />
-          <ToggleRow
-            label="Force MSAA Anti-Aliasing OFF (0x)"
-            desc="FIntDebugForceMSAASamples=0 — hemat beban GPU Radeon 660M secara langsung"
-            checked={opts.msaa_off}
-            onChange={(v) => setOpts((o) => ({ ...o, msaa_off: v }))}
-          />
-          <ToggleRow
-            label="Lowest Mesh / Geometry LOD (CSG LOD=0)"
-            desc="Sederhanakan poligon jarak jauh di map berat seperti Blox Fruits"
-            checked={opts.low_mesh_lod}
-            onChange={(v) => setOpts((o) => ({ ...o, low_mesh_lod: v }))}
-          />
-          <ToggleRow
-            label="True Exclusive Fullscreen (Alt+Enter)"
-            desc="Aktifkan mode Fullscreen eksklusif via Alt+Enter untuk input lag terendah"
-            checked={opts.alt_enter_fullscreen}
-            onChange={(v) => setOpts((o) => ({ ...o, alt_enter_fullscreen: v }))}
-          />
-          <ToggleRow
-            label="Disable DPI Scaling & Grass Motion"
-            desc="Matikan scaling blur Windows 125% & hentikan animasi gerak rumput"
-            checked={opts.disable_dpi_scale && opts.stop_grass_motion}
-            onChange={(v) =>
-              setOpts((o) => ({ ...o, disable_dpi_scale: v, stop_grass_motion: v }))
-            }
-          />
-          <ToggleRow
-            label="Auto-Reinject Saat Roblox Update"
-            desc="Pengganti Bloxstrap: otomatis pasang ulang FFlags tiap Roblox update versi baru"
-            checked={opts.auto_reinject}
-            onChange={(v) => setOpts((o) => ({ ...o, auto_reinject: v }))}
-          />
-        </div>
-      </div>
-
-      {/* Collapsible Custom Raw JSON FFlags Editor */}
-      <div className="rounded-xl bg-[#111114] border border-white/[0.07] overflow-hidden">
-        <button
-          onClick={() => setShowRawJson((s) => !s)}
-          className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-white/[0.025] cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <Code2 className="w-4 h-4 text-zinc-400" />
-            <span className="text-[13px] font-semibold text-white">
-              Custom Raw FFlags JSON (Opsional / Pro)
-            </span>
-          </div>
-          <span className="text-[11px] text-zinc-500">{showRawJson ? "Hide" : "Expand"}</span>
+        <button type="button" className="op-btn" onClick={() => void scan()} disabled={loading || busy !== null}>
+          <RefreshCw size={14} /> {loading ? "Checking…" : "Check Player files"}
         </button>
-        {showRawJson && (
-          <div className="px-4 pb-4 space-y-2 border-t border-white/[0.06] pt-3">
-            <p className="text-[11px] text-zinc-400">
-              Tempel FFlags Allowlist tambahan dalam format JSON object:
-            </p>
-            <textarea
-              value={opts.custom_json}
-              onChange={(e) => setOpts((o) => ({ ...o, custom_json: e.target.value }))}
-              rows={4}
-              spellCheck={false}
-              className="w-full rounded-lg bg-[#09090B] border border-white/[0.08] p-3 mono-num text-[12px] text-zinc-200 focus:outline-none focus:border-white/25 selectable"
-              placeholder='{"DFIntDebugDynamicRenderKiloPixels": 921}'
-            />
+      </header>
+
+      <div className="op-board">
+        <section className="op-surface">
+          <header className="op-panel-head"><div><h2>Choose a texture profile</h2><p>Only a small subset of Roblox’s published allowlist is changed.</p></div><Gamepad2 size={18} className="op-panel-icon" /></header>
+          <div className="op-preset-list" aria-label="Roblox texture profiles">
+            {PROFILES.map((p) => <button type="button" key={p.id} className={`op-preset op-roblox-choice ${p.id === profile ? "op-roblox-choice--selected" : ""}`}
+              aria-pressed={p.id === profile} disabled={busy !== null} onClick={() => { setResult(null); setProfile(p.id); }}>
+              <span><strong>{p.name}</strong><small>{p.note}</small></span>
+              <span className="op-preset-meta">{p.id === profile ? "Selected" : "Select"}</span>
+            </button>)}
           </div>
-        )}
-      </div>
+          {report && <details className="op-roblox-details">
+            <summary>Expected configuration</summary>
+            <div className="op-flag-values">{Object.entries(report.expected_flags).map(([k, v]) => <div key={k}><code>{k}</code><span>{String(v)}</span></div>)}</div>
+          </details>}
+          <div className="op-action-row op-roblox-buttons">
+            <button type="button" className="op-btn op-btn--primary" disabled={loading || busy !== null || !usable} onClick={() => void run("apply", true)}><FileCheck2 size={14} /> Preview profile</button>
+            <button type="button" className="op-btn" disabled={dryRun || loading || busy !== null || !usable} onClick={() => void run("apply", false)}><ArrowDownToLine size={14} /> Save to Player</button>
+            {hasBackup && <button type="button" className="op-btn" disabled={dryRun || loading || busy !== null || !usable} onClick={() => void run("restore", false)}><RotateCcw size={14} /> Restore backup</button>}
+          </div>
+          {dryRun && <p className="op-note">Preview is on. Switch to Live in the title bar to make a file change.</p>}
+          {result && <p role="status" className={`op-roblox-result ${result.ok ? "op-ok" : "op-warning"}`}>{result.message}</p>}
+        </section>
 
-      {/* Recommended Games Matrix */}
-      <div className="space-y-3 pt-2">
-        <div className="flex items-center gap-2">
-          <Gamepad2 className="w-4 h-4 text-zinc-300" />
-          <h2 className="text-[14px] font-semibold text-white">
-            Recommended Games &amp; Best Settings (ADVAN 1701 · Radeon 660M)
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {recommendedGames.map((g) => {
-            const detectedCount = status?.detected_exes?.[g.profile_id]?.length ?? 0;
-            return (
-              <div
-                key={g.profile_id}
-                className="rounded-xl bg-[#111114] border border-white/[0.07] p-4 flex flex-col justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-[13px] font-semibold text-white">{g.name}</div>
-                      <div className="text-[11px] text-zinc-500">{g.genre}</div>
-                    </div>
-                    <span className="mono-num text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 shrink-0">
-                      {g.expected_fps}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 text-[11px] text-zinc-300 bg-white/[0.025] border border-white/[0.06] rounded-lg px-3 py-2">
-                    <span className="text-zinc-500 uppercase text-[9px] font-semibold block mb-0.5">
-                      Recommended Graphics
-                    </span>
-                    {g.best_settings}
-                  </div>
-                  <p className="text-[11px] text-zinc-400 mt-2">{g.note}</p>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-                  {detectedCount > 0 ? (
-                    <span className="text-[11px] text-emerald-400 inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Installed ({detectedCount} exe)
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-zinc-500">Ready to configure</span>
-                  )}
-                  <button
-                    onClick={() => boostGame(g.profile_id, g.name)}
-                    disabled={busy !== null}
-                    className="h-7 px-3 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-[11px] font-medium text-white inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Zap className="w-3 h-3" />
-                    {busy === g.profile_id ? "Boosting..." : "Boost GPU + CPU"}
-                  </button>
-                </div>
+        <section className="op-surface">
+          <header className="op-panel-head"><div><h2>Player file status</h2><p>On-disk readback, not proof Roblox applied it.</p></div>{matching ? <ShieldCheck size={18} className="op-panel-icon" /> : <CircleAlert size={18} className="op-panel-icon" />}</header>
+          {loading ? <p className="op-note" role="status">Looking for the desktop Roblox Player…</p>
+            : error ? <p className="op-roblox-result op-warning" role="alert">{error}</p>
+            : report?.targets.length ? (
+              <div className="op-roblox-targets">
+                {report.targets.map((t) => <article key={t.path}>
+                  <h3>{shownVersion(t.path)}</h3>
+                  <p className={t.state === "match" ? "op-ok" : "op-warning"}>{STATES[t.state] ?? "Unknown state"}</p>
+                  <p className="op-note">{t.other_count} other existing keys · {t.backup ? "Optimasi backup available" : "No Optimasi backup"}</p>
+                  <details className="op-roblox-details">
+                    <summary>File and saved values</summary>
+                    <code className="op-roblox-path">{t.path}</code>
+                    <div className="op-flag-values">{Object.entries(t.managed_flags ?? {}).map(([k, v]) => <div key={k}><code>{k}</code><span>{String(v)}</span></div>)}</div>
+                  </details>
+                </article>)}
               </div>
-            );
-          })}
-        </div>
+            ) : <p className="op-roblox-result op-warning" role="status">No supported desktop Roblox Player folder found. Studio is not a Player installation.</p>}
+          {report?.message && <p className="op-note">{report.message}</p>}
+        </section>
       </div>
+
+      <section className="op-surface">
+        <header className="op-panel-head"><div><h2>Confirm inside Roblox</h2><p>Roblox may change the allowlist. A saved override does not guarantee the client uses it or that FPS improves.</p></div><Info size={18} className="op-panel-icon" /></header>
+        <ol className="op-roblox-steps">
+          <li>Close Roblox Player before saving, then reopen it and launch the same experience.</li>
+          <li>Open <strong>Esc → Settings</strong>. For performance, set <strong>Graphics Mode</strong> to <strong>Manual</strong> and lower <strong>Graphics Quality</strong>.</li>
+          <li>Set <strong>Maximum Frame Rate</strong> in Roblox itself if available. Compare in the same area under the same conditions.</li>
+        </ol>
+      </section>
+
+      <section className="op-surface op-memory">
+        <header className="op-panel-head"><div><h2>Cache and game tips</h2><p>Separate from FastFlags. Cache cleanup is maintenance, not an FPS boost.</p></div><Gamepad2 size={18} className="op-panel-icon" /></header>
+        <div className="op-action-row"><button type="button" className="op-btn" disabled={busy !== null} onClick={() => void cleanCache()}>{dryRun ? "Preview cache cleanup" : "Clean Roblox cache"}</button></div>
+        {recommendedGames.length > 0 && <div className="op-roblox-tips">
+          {recommendedGames.map((game) => <article key={`${game.name}-${game.profile_id}`}>
+            <h3>{game.name}</h3>
+            <p>{game.best_settings}</p>
+            {game.profile_id !== "roblox" && <button type="button" className="op-btn" disabled={busy !== null} onClick={() => void runWindowsProfile(game)}>
+              {dryRun ? "Preview Windows profile" : "Apply Windows profile"}
+            </button>}
+          </article>)}
+        </div>}
+      </section>
     </div>
   );
 }

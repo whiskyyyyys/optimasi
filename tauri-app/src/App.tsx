@@ -75,13 +75,38 @@ const NAV_GROUPS = [
 ];
 
 const CAT_SUBTITLES: Record<string, string> = {
-  "CPU & Power": "Brutal BCDEdit latency, Spectre mitigations toggle, Ryzen 5 6600H power & 1000Hz HID queue",
-  "GPU & Gaming": "Radeon 660M RDNA2 ULPS/ASPM/MPO fixes, HAGS, MMCSS Gaming & Roblox FFlags",
-  "Network & DNS": "TCP/IP stack, Nagle's algorithm, NIC power saving, Gaming DNS switcher & latency tester",
-  "Privacy & Debloat": "Telemetry opt-out, Copilot/Recall removal, hosts ad/telemetry blocker & UWP AppX debloater",
-  "RAM & Storage": "Kernel RAM pinning, CSRSS IO priority, RAM compression toggle, NTFS & NVMe TRIM",
-  "Services & System": "Win11Debloat & Sophia Script UI polish, Taskbar End Task, Lock Screen Ads off & services",
+  "CPU & Power": "Processor, Windows power, and input settings",
+  "GPU & Gaming": "Graphics and gaming settings, with device-specific options",
+  "Network & DNS": "Network adapter settings, DNS profiles, and latency checks",
+  "Privacy & Debloat": "Windows privacy options and optional component settings",
+  "RAM & Storage": "Memory management and drive maintenance settings",
+  "Services & System": "Windows interface options and system services",
 };
+
+type EngineHealth = {
+  score: number;
+  grade: string;
+  passed_count?: number;
+  total_count?: number;
+  passed?: number;
+  total?: number;
+  checks: { id: string; label?: string; name?: string; passed: boolean; weight?: number; hint?: string; detail?: string }[];
+};
+
+function normalizeHealth(raw: EngineHealth): HealthScoreData {
+  const checks = (raw.checks ?? []).map((check) => ({
+    id: check.id,
+    label: check.label ?? check.name ?? check.id,
+    passed: check.passed,
+    weight: check.weight ?? 0,
+    detail: check.detail ?? check.hint,
+  }));
+  return {
+    score: raw.score, grade: raw.grade, checks,
+    passed: raw.passed ?? raw.passed_count ?? checks.filter((check) => check.passed).length,
+    total: raw.total ?? raw.total_count ?? checks.length,
+  };
+}
 
 export function App() {
   if (typeof window !== "undefined" && window.location.hash === "#hud") {
@@ -89,7 +114,8 @@ export function App() {
   }
 
   const [page, setPage] = useState<PageId>("dashboard");
-  const [dryRun, setDryRun] = useState(false);
+  const [dryRun, setDryRun] = useState(true);
+  const [connected, setConnected] = useState(false);
   const [hudActive, setHudActive] = useState(false);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -122,8 +148,8 @@ export function App() {
 
   const refreshHealth = useCallback(async () => {
     try {
-      const h = await rpcCall<HealthScoreData>("get_health_score");
-      setHealth(h);
+      const h = await rpcCall<EngineHealth>("get_health_score");
+      setHealth(normalizeHealth(h));
     } catch {
       // ignore
     }
@@ -136,8 +162,8 @@ export function App() {
           mode: modeId,
           dry_run: dryRun,
         });
-        setActiveMemoryMode(res.mode);
-        notify("success", `Memory Mode: ${modeId.replace("_", " ").toUpperCase()}`, res.message);
+        if (!dryRun) setActiveMemoryMode(res.mode);
+        notify("success", dryRun ? "Memory mode preview" : `Memory mode: ${modeId.replaceAll("_", " ")}`, res.message);
       } catch (e) {
         notify("error", "Memory mode switch failed", String(e));
       }
@@ -146,24 +172,26 @@ export function App() {
   );
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     onBackendLog((line) => {
       setLogs((prev) => [...prev.slice(-240), line]);
     }).then((u) => {
-      unlisten = u;
-    });
+      if (disposed) u();
+      else unlisten = u;
+    }).catch(() => { /* no listener in browser preview */ });
 
     (async () => {
       try {
         const [snap, cat, hlth, mm] = await Promise.all([
           rpcCall<SystemSnapshot>("get_snapshot"),
           rpcCall<CatalogData>("get_catalog"),
-          rpcCall<HealthScoreData>("get_health_score"),
+          rpcCall<EngineHealth>("get_health_score"),
           rpcCall<MemoryModeState>("get_memory_mode"),
         ]);
         setSnapshot(snap);
         setCatalog(cat);
-        setHealth(hlth);
+        setHealth(normalizeHealth(hlth));
         if (mm?.mode) setActiveMemoryMode(mm.mode);
       } catch (e) {
         notify("error", "Backend connection failed", String(e));
@@ -191,23 +219,29 @@ export function App() {
     })();
 
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [notify]);
 
   useEffect(() => {
     let alive = true;
+    let busy = false;
     const poll = async () => {
-      if (document.hidden) return;
+      if (document.hidden || busy) return;
+      busy = true;
       try {
         const t = await rpcCall<TelemetryTick>("get_telemetry_tick");
         if (!alive) return;
+        setConnected(true);
         setTick(t);
         if (t.memory_mode) setActiveMemoryMode(t.memory_mode);
         setCpuHistory((prev) => [...prev.slice(-29), t.cpu_percent]);
         setRamHistory((prev) => [...prev.slice(-29), t.ram_percent]);
       } catch {
-        // ignore transient poll errors
+        if (alive) setConnected(false);
+      } finally {
+        busy = false;
       }
     };
     poll();
@@ -237,7 +271,7 @@ export function App() {
       (t) =>
         t.name.toLowerCase().includes(q) ||
         t.description.toLowerCase().includes(q) ||
-        t.tags.some((tag) => tag.toLowerCase().includes(q))
+        (t.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
     );
   }, [searchQuery, catalog]);
 
@@ -260,14 +294,15 @@ export function App() {
   }, [page]);
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#09090B] text-[#FAFAFA] overflow-hidden">
+    <div className="op-shell h-screen w-screen flex flex-col overflow-hidden">
       <Titlebar
         version={snapshot?.version || "3.1.0"}
-        isAdmin={snapshot?.is_admin ?? true}
+        isAdmin={snapshot?.is_admin}
         dryRun={dryRun}
         onToggleDryRun={() => {
-          setDryRun((d) => !d);
-          notify("info", !dryRun ? "Dry-Run Enabled" : "Live Mode Enabled");
+          if (dryRun && !window.confirm("Switch to live mode? Applying an action can change Windows settings. Start with a preview if you are unsure.")) return;
+          setDryRun(!dryRun);
+          notify("info", dryRun ? "Live mode enabled" : "Preview mode enabled");
         }}
         hudActive={hudActive}
         onToggleHud={handleToggleHud}
@@ -284,11 +319,11 @@ export function App() {
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Refined Monochrome Sidebar */}
-        <aside className="w-[216px] shrink-0 bg-[#0C0C0E] border-r border-white/[0.07] flex flex-col justify-between overflow-y-auto py-4 px-2.5">
-          <nav className="space-y-5">
+        <aside className="op-sidebar shrink-0 flex flex-col justify-between overflow-y-auto">
+          <nav className="space-y-4" aria-label="Tools and settings">
             {NAV_GROUPS.map((group) => (
               <div key={group.label}>
-                <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-500">
+                <div className="op-nav-caption">
                   {group.label}
                 </div>
                 <div className="space-y-0.5">
@@ -302,17 +337,13 @@ export function App() {
                           setSearchQuery("");
                           setPage(item.id);
                         }}
-                        className={`relative w-full h-8 px-2.5 rounded-md flex items-center gap-2.5 text-[12px] font-medium cursor-pointer ${
-                          active
-                            ? "bg-white/[0.08] text-white"
-                            : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.035]"
-                        }`}
+                        className={`op-nav-btn ${active ? "op-nav-btn--active" : ""}`}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={item.label}
+                        title={item.label}
                       >
-                        {active && (
-                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-white" />
-                        )}
-                        <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? "text-white" : "text-zinc-500"}`} />
-                        <span className="truncate">{item.label}</span>
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="op-nav-text truncate">{item.label}</span>
                       </button>
                     );
                   })}
@@ -322,7 +353,7 @@ export function App() {
           </nav>
 
           {/* Compact Footer Telemetry */}
-          <div className="mt-4 pt-3 border-t border-white/[0.07] px-2 space-y-1 text-[11px] mono-num text-zinc-500">
+          <div className="op-sidebar-foot mono-num space-y-1">
             <div className="flex items-center justify-between">
               <span>CPU</span>
               <span className="text-zinc-200">{tick ? `${tick.cpu_percent.toFixed(0)}%` : "--"}</span>
@@ -339,8 +370,8 @@ export function App() {
         </aside>
 
         {/* Main Workspace */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#09090B]">
-          <div className="flex-1 overflow-y-auto px-6 py-6">
+        <main className="op-workspace flex-1 flex flex-col min-w-0 overflow-hidden">
+          <div className="op-scroll flex-1 overflow-y-auto">
             {searchQuery.trim() ? (
               <TweakCategoryView
                 category={`Search: "${searchQuery}"`}
@@ -357,9 +388,10 @@ export function App() {
                 ramHistory={ramHistory}
                 health={health}
                 presets={presetsList}
+                tweaks={catalog?.tweaks ?? []}
+                connected={connected}
                 memoryModes={catalog?.memory_modes || []}
                 activeMemoryMode={activeMemoryMode}
-                onSelectMemoryMode={handleSelectMemoryMode}
                 dryRun={dryRun}
                 onRefreshHealth={refreshHealth}
                 onNavigate={setPage}
@@ -377,7 +409,6 @@ export function App() {
               />
             ) : page === "games" ? (
               <GameProfilesPage
-                robloxProfiles={catalog?.roblox_profiles || []}
                 recommendedGames={catalog?.recommended_games || []}
                 dryRun={dryRun}
                 onNotify={notify}

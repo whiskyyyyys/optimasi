@@ -1,11 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
+import { recordEngineAction } from "../journal/journalStore";
+
 export async function rpcCall<T = unknown>(
   method: string,
   params: Record<string, unknown> = {}
 ): Promise<T> {
-  return invoke<T>("rpc_call", { method, params });
+  const preview = typeof params.dry_run === "boolean" ? params.dry_run : undefined;
+  try {
+    const result = await invoke<T>("rpc_call", { method, params });
+    recordEngineAction(method, result, false, preview);
+    return result;
+  } catch (error) {
+    recordEngineAction(method, undefined, true, preview);
+    throw error;
+  }
 }
 
 export async function toggleHudWindow(): Promise<boolean> {
