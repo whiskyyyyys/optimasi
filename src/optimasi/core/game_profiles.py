@@ -4,79 +4,252 @@ from __future__ import annotations
 
 import json
 import os
-import winreg
+import stat
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Callable
 
-ROBLOX_FFLAGS_PROFILES: dict[str, dict[str, Any]] = {
-    "smooth_660m": {
-        "label": "Roblox Smooth 120 FPS (Recommended ADVAN 1701)",
-        "fflags": {
-            "DFIntTaskSchedulerTargetFps": 120,
-            "FFlagDebugGraphicsPreferD3D11": True,
-            "FFlagDisablePostFx": True,
-            "FIntRenderShadowIntensity": 0,
-            "DFFlagTextureQualityOverrideEnabled": True,
-            "DFIntTextureQualityOverride": 2,
-            "FFlagDebugDisableTelemetryEphemeralCounter": True,
-            "FFlagDebugDisableTelemetryEphemeralStat": True,
-            "FFlagDebugDisableTelemetryEventIngest": True,
-            "FFlagDebugDisableTelemetryPoint": True,
-            "FFlagDebugDisableTelemetryV2Counter": True,
-            "FFlagDebugDisableTelemetryV2Event": True,
-            "FFlagDebugDisableTelemetryV2Stat": True,
-        },
-    },
-    "ultra_fps": {
-        "label": "Roblox Ultra Brutal 240 FPS / Potato Mode",
-        "fflags": {
-            "DFIntTaskSchedulerTargetFps": 240,
-            "FFlagDebugGraphicsPreferD3D11": True,
-            "FFlagDisablePostFx": True,
-            "FIntRenderShadowIntensity": 0,
-            "DFFlagTextureQualityOverrideEnabled": True,
-            "DFIntTextureQualityOverride": 0,
-            "DFFlagDebugRenderForceTechnologyVoxel": True,
-            "FIntFRMMinGrassDistance": 0,
-            "FIntFRMMaxGrassDistance": 0,
-            "FFlagRenderNoLowFrmBloom": True,
-            "FFlagDebugDisableTelemetryEphemeralCounter": True,
-            "FFlagDebugDisableTelemetryEphemeralStat": True,
-            "FFlagDebugDisableTelemetryEventIngest": True,
-            "FFlagDebugDisableTelemetryPoint": True,
-            "FFlagDebugDisableTelemetryV2Counter": True,
-            "FFlagDebugDisableTelemetryV2Event": True,
-            "FFlagDebugDisableTelemetryV2Stat": True,
-        },
-    },
-    "competitive_pvp": {
-        "label": "Roblox Competitive PvP / Blox Fruits (144 FPS)",
-        "fflags": {
-            "DFIntTaskSchedulerTargetFps": 144,
-            "FFlagDebugGraphicsPreferD3D11": True,
-            "FFlagDisablePostFx": True,
-            "FIntRenderShadowIntensity": 0,
-            "DFFlagTextureQualityOverrideEnabled": True,
-            "DFIntTextureQualityOverride": 1,
-            "FFlagRenderNoLowFrmBloom": True,
-            "DFIntConnectionMTUSize": 1392,
-            "FFlagDebugDisableTelemetryEphemeralCounter": True,
-            "FFlagDebugDisableTelemetryEphemeralStat": True,
-            "FFlagDebugDisableTelemetryEventIngest": True,
-            "FFlagDebugDisableTelemetryPoint": True,
-            "FFlagDebugDisableTelemetryV2Counter": True,
-            "FFlagDebugDisableTelemetryV2Event": True,
-            "FFlagDebugDisableTelemetryV2Stat": True,
-        },
-    },
+# Roblox's published list can change. These are the only keys this tool owns:
+# https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569
+_ENABLED = "DFFlagTextureQualityOverrideEnabled"
+_QUALITY = "DFIntTextureQualityOverride"
+_KEYS = (_ENABLED, _QUALITY)
+_LOCK = threading.RLock()
+ROBLOX_FFLAGS_PROFILES = {
+    "smooth_660m": {"label": "Tekstur 1", "fflags": {_ENABLED: True, _QUALITY: 1}},
+    "ultra_fps": {"label": "Tekstur 0", "fflags": {_ENABLED: True, _QUALITY: 0}},
 }
+
+
+def _profile(key: str) -> dict[str, Any]:
+    key = "smooth_660m" if key == "competitive_pvp" else key
+    if key not in ROBLOX_FFLAGS_PROFILES:
+        raise ValueError("Profil tekstur tidak dikenal.")
+    return dict(ROBLOX_FFLAGS_PROFILES[key]["fflags"])
+
+
+def _plain(path: Path) -> bool:
+    # Reject symlinks and Windows junctions, including dangling links.
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return True
+    return not (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def _player(root: Path) -> bool:
+    player = root / "RobloxPlayerBeta.exe"
+    return (root.name.lower().startswith("version-") and _plain(root)
+            and _plain(player) and player.is_file())
+
+
+def find_roblox_version_dirs() -> list[Path]:
+    """List Player candidates newest executable first. Never infer the running version."""
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    bases = [local, Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")),
+             Path(os.environ.get("ProgramFiles", r"C:\Program Files"))]
+    found = {}
+    for base in bases:
+        versions = base / "Roblox" / "Versions"
+        try:
+            if not all(_plain(p) for p in (base, versions.parent, versions)):
+                continue
+            for root in versions.glob("version-*"):
+                if _player(root):
+                    found[root] = (root / "RobloxPlayerBeta.exe").stat().st_mtime_ns
+        except OSError:
+            continue
+    return sorted(found, key=found.get, reverse=True)
+
+
+def _targets(target_dirs: list[Path] | None) -> list[Path]:
+    # One candidate, not every stale installation. Explicit paths are for unit tests.
+    candidates = find_roblox_version_dirs() if target_dirs is None else target_dirs
+    return [d for d in candidates if _player(d)][:1]
+
+
+def _unique(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError("Kunci JSON ganda.")
+        out[key] = value
+    return out
+
+
+def _read(path: Path) -> dict | None:
+    if not _plain(path.parent) or not _plain(path):
+        raise ValueError("Tautan folder atau berkas tidak didukung.")
+    if not path.exists():
+        return None
+    if not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError("Ukuran atau tipe berkas tidak didukung.")
+    data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+    if not isinstance(data, dict):
+        raise ValueError("Isi konfigurasi harus berupa objek JSON.")
+    json.dumps(data, allow_nan=False)
+    return data
+
+
+def _write(path: Path, content: dict, previous: dict | None) -> None:
+    data = json.dumps(content, indent=2, ensure_ascii=False, allow_nan=False).encode()
+    if len(data) > 2_000_000:
+        raise ValueError("Konfigurasi terlalu besar.")
+    path.parent.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        except BaseException:
+            f.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        if json.dumps(_read(path)) != json.dumps(previous):
+            raise ValueError("Berkas berubah, periksa ulang.")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    if json.dumps(_read(path)) != json.dumps(content):
+        raise ValueError("Verifikasi baca ulang gagal.")
+
+
+def _managed(data: dict) -> dict:
+    return {k: data[k] for k in _KEYS if k in data}
+
+
+def _files(root: Path):
+    folder = root / "ClientSettings"
+    cfg = folder / "ClientAppSettings.json"
+    bak = folder / "Optimasi.TextureBackup.json"
+    current, backup = _read(cfg), _read(bak)
+    if backup is not None:
+        original = backup.get("original")
+        if (backup.get("format") != "Optimasi.Texture.v1" or type(backup.get("existed")) is not bool
+                or not isinstance(original, dict) or not original.keys() <= set(_KEYS)
+                or (not backup["existed"] and original)):
+            raise ValueError("Cadangan tekstur tidak valid.")
+    return cfg, bak, current, backup
+
+
+def get_roblox_fflag_status(profile_key: str = "smooth_660m", target_dirs=None) -> dict[str, Any]:
+    expected = _profile(profile_key)
+    dirs = _targets(target_dirs)
+    rows = []
+    with _LOCK:
+        for root in dirs:
+            row = {"path": str(root / "ClientSettings" / "ClientAppSettings.json"),
+                   "state": "invalid", "managed_flags": {}, "other_count": 0, "backup": False}
+            try:
+                _, _, data, backup = _files(root)
+                managed = _managed(data or {})
+                matches = all(type(managed.get(k)) is type(v) and managed[k] == v
+                              for k, v in expected.items())
+                row.update(state="missing" if data is None else "match" if matches else "different",
+                           managed_flags={k: v for k, v in managed.items() if type(v) in (bool, int)},
+                           other_count=len(data or {}) - len(managed), backup=backup is not None)
+            except (OSError, ValueError, RecursionError) as exc:
+                row["error"] = str(exc)
+            rows.append(row)
+    return {"roblox_dirs": [str(d) for d in dirs], "targets": rows, "profile_key": profile_key,
+            "expected_flags": expected, "supported_keys": list(_KEYS), "game_effect_verified": False,
+            "message": ("Kandidat Player berdasarkan tanggal berkas terbaru. Versi aktif dan efek di game belum terverifikasi."
+                        if dirs else "Roblox Player tidak ditemukan di folder instalasi standar.")}
+
+
+def _change(flags: dict | None, target_dirs, dry_run: bool) -> tuple[bool, str]:
+    with _LOCK:
+        try:
+            dirs = _targets(target_dirs)
+            if not dirs:
+                return False, "Roblox Player tidak ditemukan."
+            cfg, bak, current, backup = _files(dirs[0])
+            data = dict(current or {})
+            if flags is None:
+                if not backup:
+                    return False, "Tidak ada cadangan Optimasi untuk versi Player ini."
+                for key in _KEYS:
+                    data.pop(key, None)
+                data.update(backup["original"])
+                action = "Pulihkan"
+            else:
+                action = "Atur"
+                data.update(flags)
+            if dry_run:
+                return True, f"[DRY-RUN] {action} dua pengaturan tekstur di {cfg}. Tidak ada penulisan."
+            if flags is not None and backup is None:
+                _write(bak, {"format": "Optimasi.Texture.v1", "existed": current is not None,
+                             "original": _managed(current or {})}, None)
+            if flags is None and not data and not backup["existed"]:
+                if json.dumps(_read(cfg)) != json.dumps(current):
+                    raise ValueError("Berkas berubah, periksa ulang.")
+                cfg.unlink(missing_ok=True)
+                if cfg.exists():
+                    raise ValueError("Pemulihan gagal.")
+            else:
+                _write(cfg, data, current)
+            if flags is None:
+                bak.unlink()
+            result = "dipulihkan" if flags is None else "ditulis"
+            return True, (f"Konfigurasi {result} dan diverifikasi di disk. Mulai ulang Roblox Player. "
+                          "Efek di game belum terverifikasi.")
+        except (OSError, ValueError, RecursionError) as exc:
+            return False, f"Periksa konfigurasi Player dan cadangan: {exc}"
+
+
+def apply_roblox_fflags(profile_key="smooth_660m", target_dirs=None, dry_run=False):
+    try:
+        flags = _profile(profile_key)
+    except ValueError as exc:
+        return False, str(exc)
+    return _change(flags, target_dirs, dry_run)
+
+
+def revert_roblox_fflags(target_dirs=None, dry_run=False):
+    return _change(None, target_dirs, dry_run)
+
+
+def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
+    quality = options.get("texture_quality")
+    if set(options) != {"texture_quality"} or type(quality) is not int or quality not in (0, 1):
+        raise ValueError("Gunakan hanya texture_quality 0 atau 1. Opsi lama tidak diterapkan.")
+    return {_ENABLED: True, _QUALITY: quality}
+
+
+def inject_custom_roblox_fflags(options, target_dirs=None, dry_run=False):
+    """Compatibility route, not an injector. Only two allowlisted JSON keys."""
+    try:
+        flags = build_custom_roblox_fflags(options)
+    except ValueError as exc:
+        return False, str(exc), {}
+    ok, msg = _change(flags, target_dirs, dry_run)
+    return ok, msg, flags if ok else {}
+
+
+def get_injected_roblox_status(target_dirs=None):
+    report = get_roblox_fflag_status(target_dirs=target_dirs)
+    rows = report["targets"]
+    keys = rows[0]["managed_flags"] if rows else {}
+    return {**report, "options": {"texture_quality": keys.get(_QUALITY, 1)},
+            "injected_paths": [r["path"] for r in rows if r["managed_flags"]],
+            "injected_count": len(keys), "active_fflags": keys,
+            "log_verification": {"verified": False, "message": report["message"]}}
+
+
+def auto_reinject_roblox_if_needed():
+    """Compatibility no-op. Never write automatically after updates."""
+    return None
+
 
 RECOMMENDED_GAMES_660M: list[dict[str, str]] = [
     {
         "name": "Roblox (Blox Fruits / Anime Defenders / Brookhaven)",
         "genre": "Sandbox / Online Multiplayer",
-        "expected_fps": "120+ FPS",
-        "best_settings": "D3D11 + No PostFx + Shadow Off (pakai profil Roblox Smooth 120 FPS di atas), Graphics 5–7",
+        "expected_fps": "Bergantung perangkat dan game",
+        "best_settings": "Atur batas FPS lewat menu Roblox. Profil ini hanya mengatur tekstur.",
         "profile_id": "roblox",
         "note": "Sangat ringan dan mulus di Radeon 660M dengan FFlags Smooth 120 FPS.",
     },
@@ -139,92 +312,6 @@ RECOMMENDED_GAMES_660M: list[dict[str, str]] = [
 ]
 
 
-def find_roblox_version_dirs() -> list[Path]:
-    """Find official installed Roblox version folders that accept ClientSettings (zero third-party bootstrapper needed)."""
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    dirs: list[Path] = []
-
-    for base in [
-        local / "Roblox" / "Versions",
-        Path(r"C:\Program Files (x86)\Roblox\Versions"),
-        Path(r"C:\Program Files\Roblox\Versions"),
-    ]:
-        if base.exists():
-            for ver in sorted(base.glob("version-*"), reverse=True):
-                if (ver / "RobloxPlayerBeta.exe").exists():
-                    dirs.append(ver)
-
-    roblox_root = local / "Roblox"
-    if roblox_root.exists() and not dirs:
-        dirs.append(roblox_root)
-
-    return dirs
-
-
-def apply_roblox_fflags(
-    profile_key: str = "smooth_660m",
-    target_dirs: list[Path] | None = None,
-    dry_run: bool = False,
-) -> tuple[bool, str]:
-    """Write ClientSettings/ClientAppSettings.json for Roblox FPS & latency optimization."""
-    if profile_key not in ROBLOX_FFLAGS_PROFILES:
-        return False, f"Profil Roblox tidak dikenal: {profile_key}"
-
-    profile = ROBLOX_FFLAGS_PROFILES[profile_key]
-    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
-    if not dirs:
-        return False, "Folder instalasi Roblox tidak ditemukan. Buka Roblox minimal sekali lalu coba lagi."
-
-    if dry_run:
-        return True, f"[DRY-RUN] Would write {profile['label']} FFlags to {len(dirs)} Roblox folder(s)."
-
-    written = 0
-    for root in dirs:
-        cs_dir = root / "ClientSettings"
-        cs_dir.mkdir(parents=True, exist_ok=True)
-        cfg_file = cs_dir / "ClientAppSettings.json"
-
-        existing: dict[str, Any] = {}
-        if cfg_file.exists():
-            try:
-                existing = json.loads(cfg_file.read_text(encoding="utf-8"))
-                if not isinstance(existing, dict):
-                    existing = {}
-            except Exception:
-                existing = {}
-
-        existing.update(profile["fflags"])
-        cfg_file.write_text(json.dumps(existing, indent=2), encoding="utf-8")
-        written += 1
-
-    return True, f"Berhasil menerapkan '{profile['label']}' ke {written} lokasi Roblox."
-
-
-def revert_roblox_fflags(
-    target_dirs: list[Path] | None = None,
-    dry_run: bool = False,
-) -> tuple[bool, str]:
-    """Remove ClientAppSettings.json to restore default Roblox graphics & FPS settings."""
-    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
-    if not dirs:
-        return True, "Tidak ada folder Roblox yang perlu dikembalikan."
-
-    if dry_run:
-        return True, f"[DRY-RUN] Would remove custom Roblox FFlags from {len(dirs)} folder(s)."
-
-    removed = 0
-    for root in dirs:
-        cfg_file = root / "ClientSettings" / "ClientAppSettings.json"
-        if cfg_file.exists():
-            try:
-                cfg_file.unlink()
-                removed += 1
-            except OSError:
-                pass
-    toggle_roblox_smooth_textures(enable=False, target_dirs=dirs, dry_run=False)
-    return True, f"Pengaturan Roblox dikembalikan ke default ({removed} file FFlags dihapus & tekstur dipulihkan)."
-
-
 def clean_roblox_cache(
     dry_run: bool = False,
     log_cb: Callable[[str], None] | None = None,
@@ -274,7 +361,7 @@ def discover_game_profile_exes(profile_id: str) -> list[str]:
 
     if profile_id == "roblox":
         for d in find_roblox_version_dirs():
-            for exe_name in ("RobloxPlayerBeta.exe", "RobloxStudioBeta.exe"):
+            for exe_name in ("RobloxPlayerBeta.exe",):
                 p = d / exe_name
                 if p.exists():
                     found.append(str(p))
@@ -335,6 +422,7 @@ def discover_game_profile_exes(profile_id: str) -> list[str]:
 
 def apply_game_windows_boost(profile_id: str, dry_run: bool = False) -> tuple[bool, str]:
     """Apply High-Performance GPU, High CPU Priority, and Fullscreen Opt flags to a game profile."""
+    import winreg
     exes = discover_game_profile_exes(profile_id)
     if not exes:
         return True, f"Executable untuk '{profile_id}' belum ditemukan di path standar (optimasi sistem global tetap aman)."
@@ -359,308 +447,3 @@ def apply_game_windows_boost(profile_id: str, dry_run: bool = False) -> tuple[bo
             winreg.SetValueEx(k, exe_path, 0, winreg.REG_SZ, "~ DISABLEDXMAXIMIZEDWINDOWEDMODE HIGHDPIAWARE")
 
     return True, f"Optimasi Windows diterapkan ke {len(exes)} executable '{profile_id}' (High Perf GPU + High CPU Priority)."
-
-
-# ---------------------------------------------------------------------------
-# Built-in Standalone Roblox FFlag Studio & Auto-Reinjector (No Bloxstrap!)
-# ---------------------------------------------------------------------------
-
-_DEFAULT_STUDIO_OPTIONS: dict[str, Any] = {
-    "fps_cap": 240,
-    "quality_level": 3,  # 1-10 native Roblox SavedQualityLevel in GlobalBasicSettings_13.xml
-    "renderer": "d3d11",  # d3d11 | vulkan | opengl | auto
-    "render_kilopixels": 921,  # 0=Native, 1440=900p, 921=720p, 480=540p Potato
-    "texture_quality": 1,  # 0=Potato, 1=Low, 2=Medium, 3=High, -1=Default
-    "msaa_off": True,
-    "low_mesh_lod": True,
-    "alt_enter_fullscreen": True,
-    "disable_dpi_scale": True,
-    "stop_grass_motion": True,
-    "smooth_textures_mod": False,
-    "auto_reinject": True,
-    "custom_json": "{}",
-}
-
-
-def _studio_config_path() -> Path:
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    d = local / "OptimasiWindows"
-    d.mkdir(parents=True, exist_ok=True)
-    return d / "roblox_fflags_studio.json"
-
-
-def load_roblox_studio_config() -> dict[str, Any]:
-    cfg = dict(_DEFAULT_STUDIO_OPTIONS)
-    p = _studio_config_path()
-    if p.exists():
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                cfg.update(data)
-        except Exception:
-            pass
-    return cfg
-
-
-def save_roblox_studio_config(cfg: dict[str, Any]) -> None:
-    p = _studio_config_path()
-    p.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-
-
-def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
-    """Compile visual FFlag Studio options into 100% 2026 Roblox-Allowlist-compatible ClientAppSettings."""
-    fflags: dict[str, Any] = {}
-
-    renderer = str(options.get("renderer", "d3d11")).lower()
-    if renderer == "d3d11":
-        fflags["FFlagDebugGraphicsPreferD3D11"] = True
-    elif renderer == "vulkan":
-        fflags["FFlagDebugGraphicsPreferVulkan"] = True
-    elif renderer == "opengl":
-        fflags["FFlagDebugGraphicsPreferOpenGL"] = True
-
-    kp = int(options.get("render_kilopixels", 0))
-    if kp > 0:
-        fflags["DFIntDebugDynamicRenderKiloPixels"] = kp
-
-    tex = int(options.get("texture_quality", 1))
-    if 0 <= tex <= 3:
-        fflags["DFFlagTextureQualityOverrideEnabled"] = True
-        fflags["DFIntTextureQualityOverride"] = tex
-
-    if options.get("msaa_off", True):
-        fflags["FIntDebugForceMSAASamples"] = 0
-
-    if options.get("low_mesh_lod", True):
-        fflags["DFIntCSGLevelOfDetailSwitchingDistance"] = 0
-        fflags["DFIntCSGLevelOfDetailSwitchingDistanceL12"] = 0
-        fflags["DFIntCSGLevelOfDetailSwitchingDistanceL23"] = 0
-        fflags["DFIntCSGLevelOfDetailSwitchingDistanceL34"] = 0
-
-    if options.get("alt_enter_fullscreen", True):
-        fflags["FFlagHandleAltEnterFullscreenManually"] = True
-
-    if options.get("disable_dpi_scale", True):
-        fflags["DFFlagDisableDPIScale"] = True
-
-    if options.get("stop_grass_motion", True):
-        fflags["FIntGrassMovementReducedMotionFactor"] = 0
-
-    raw_str = str(options.get("custom_json") or "{}").strip()
-    if raw_str:
-        extra = json.loads(raw_str)
-        if not isinstance(extra, dict):
-            raise ValueError("Custom FFlags JSON must be a JSON object ({ ... }).")
-        fflags.update(extra)
-
-    return fflags
-
-
-def set_roblox_xml_framerate_cap(
-    fps_cap: int,
-    quality_level: int | None = None,
-    dry_run: bool = False,
-) -> tuple[bool, str]:
-    """Update native FramerateCap & SavedQualityLevel inside GlobalBasicSettings_13.xml."""
-    import re
-
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    xml_path = local / "Roblox" / "GlobalBasicSettings_13.xml"
-    if not xml_path.exists():
-        return False, "GlobalBasicSettings_13.xml belum ditemukan."
-    if dry_run:
-        return True, f"[DRY-RUN] Would set native FramerateCap={fps_cap} in GlobalBasicSettings_13.xml."
-
-    text = xml_path.read_text(encoding="utf-8", errors="ignore")
-    new_text, count = re.subn(
-        r'(<int\s+name="FramerateCap">)\d+(</int>)',
-        rf"\g<1>{int(fps_cap)}\g<2>",
-        text,
-        count=1,
-    )
-    if quality_level is not None and 1 <= int(quality_level) <= 10:
-        new_text, _ = re.subn(
-            r'(<token\s+name="SavedQualityLevel">)\d+(</token>)',
-            rf"\g<1>{int(quality_level)}\g<2>",
-            new_text,
-            count=1,
-        )
-    if count == 0:
-        return False, "Tag FramerateCap tidak ditemukan di GlobalBasicSettings_13.xml."
-    xml_path.write_text(new_text, encoding="utf-8")
-    q_txt = f" · Quality {quality_level}/10" if quality_level else ""
-    return True, f"Native Roblox FramerateCap={fps_cap} FPS{q_txt}."
-
-
-def verify_latest_roblox_log() -> dict[str, Any]:
-    """Read the newest Roblox Player log to prove ClientAppSettings.json was actually loaded by Roblox."""
-    import re
-
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    logs_dir = local / "Roblox" / "logs"
-    if not logs_dir.exists():
-        return {"verified": False, "active_version": "", "log_name": ""}
-
-    player_logs = sorted(
-        logs_dir.glob("*_Player_*.log"),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    if not player_logs:
-        return {"verified": False, "active_version": "", "log_name": ""}
-
-    latest = player_logs[0]
-    try:
-        head = latest.read_text(encoding="utf-8", errors="ignore")[:12000]
-        loaded = "LoadClientSettingsFromLocal" in head
-        ver_match = re.search(r"version-[a-f0-9]+", head)
-        return {
-            "verified": loaded,
-            "active_version": ver_match.group(0) if ver_match else "",
-            "log_name": latest.name,
-        }
-    except Exception:
-        return {"verified": False, "active_version": "", "log_name": latest.name}
-
-
-def toggle_roblox_smooth_textures(
-    enable: bool,
-    target_dirs: list[Path] | None = None,
-    dry_run: bool = False,
-) -> tuple[bool, str]:
-    """Safely move/restore non-UI PBR material textures in PlatformContent/pc/textures for instant FPS boost."""
-    import shutil
-
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    backup_root = local / "OptimasiWindows" / "roblox_textures_backup"
-    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
-    if not dirs:
-        return False, "Folder Roblox tidak ditemukan."
-    if dry_run:
-        return True, f"[DRY-RUN] Would {'enable' if enable else 'restore'} Smooth Plastic textures."
-
-    keep_folders = {"ui", "sky"}
-    changed = 0
-    for root in dirs:
-        tex_dir = root / "PlatformContent" / "pc" / "textures"
-        if not tex_dir.exists():
-            continue
-        ver_backup = backup_root / root.name
-        if enable:
-            ver_backup.mkdir(parents=True, exist_ok=True)
-            for item in tex_dir.iterdir():
-                if item.is_dir() and item.name.lower() not in keep_folders:
-                    dst = ver_backup / item.name
-                    if not dst.exists():
-                        shutil.move(str(item), str(dst))
-                        changed += 1
-        else:
-            if ver_backup.exists():
-                for item in ver_backup.iterdir():
-                    dst = tex_dir / item.name
-                    if not dst.exists():
-                        shutil.move(str(item), str(dst))
-                        changed += 1
-
-    if enable:
-        return True, f"Smooth Plastic Texture Mod aktif ({changed} folder tekstur material dipindahkan ke backup)."
-    return True, f"Tekstur material Roblox dikembalikan ({changed} folder dipulihkan)."
-
-
-def get_injected_roblox_status(target_dirs: list[Path] | None = None) -> dict[str, Any]:
-    """Inspect official Roblox folders and report currently injected ClientAppSettings.json."""
-    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
-    active_fflags: dict[str, Any] = {}
-    injected_paths: list[str] = []
-
-    for d in dirs:
-        cfg_file = d / "ClientSettings" / "ClientAppSettings.json"
-        if cfg_file.exists():
-            injected_paths.append(str(cfg_file))
-            if not active_fflags:
-                try:
-                    data = json.loads(cfg_file.read_text(encoding="utf-8"))
-                    if isinstance(data, dict):
-                        active_fflags = data
-                except Exception:
-                    pass
-
-    return {
-        "options": load_roblox_studio_config(),
-        "roblox_dirs": [str(d) for d in dirs],
-        "injected_paths": injected_paths,
-        "injected_count": len(active_fflags),
-        "active_fflags": active_fflags,
-        "log_verification": verify_latest_roblox_log(),
-    }
-
-
-def inject_custom_roblox_fflags(
-    options: dict[str, Any],
-    target_dirs: list[Path] | None = None,
-    dry_run: bool = False,
-) -> tuple[bool, str, dict[str, Any]]:
-    """Persist studio options and inject compiled FFlags directly into official Roblox ClientSettings."""
-    merged_opts = dict(_DEFAULT_STUDIO_OPTIONS)
-    merged_opts.update(options)
-    fflags = build_custom_roblox_fflags(merged_opts)
-
-    dirs = target_dirs if target_dirs is not None else find_roblox_version_dirs()
-    if not dirs:
-        return False, "Folder instalasi Roblox resmi tidak ditemukan. Buka Roblox sekali lalu coba lagi.", fflags
-
-    if dry_run:
-        return True, f"[DRY-RUN] Would inject {len(fflags)} FFlags into {len(dirs)} official Roblox folder(s).", fflags
-
-    save_roblox_studio_config(merged_opts)
-
-    written = 0
-    for root in dirs:
-        cs_dir = root / "ClientSettings"
-        cs_dir.mkdir(parents=True, exist_ok=True)
-        cfg_file = cs_dir / "ClientAppSettings.json"
-        cfg_file.write_text(json.dumps(fflags, indent=2), encoding="utf-8")
-        written += 1
-
-    fps_val = int(merged_opts.get("fps_cap", 240))
-    qual_val = merged_opts.get("quality_level")
-    ok_xml, msg_xml = set_roblox_xml_framerate_cap(
-        fps_val,
-        quality_level=int(qual_val) if qual_val is not None else None,
-        dry_run=False,
-    )
-    toggle_roblox_smooth_textures(
-        enable=bool(merged_opts.get("smooth_textures_mod", False)),
-        target_dirs=dirs,
-        dry_run=False,
-    )
-    apply_game_windows_boost("roblox", dry_run=False)
-    extra = f" | {msg_xml}" if ok_xml else ""
-    return (
-        True,
-        f"Inject {len(fflags)} Allowlist FFlags ke {written} folder Roblox resmi{extra} (restart Roblox jika sedang terbuka).",
-        fflags,
-    )
-
-
-def auto_reinject_roblox_if_needed() -> str | None:
-    """Silently re-inject saved FFlags if Roblox auto-updated to a new version-* folder."""
-    p = _studio_config_path()
-    if not p.exists():
-        return None
-    cfg = load_roblox_studio_config()
-    if not cfg.get("auto_reinject", True):
-        return None
-    dirs = find_roblox_version_dirs()
-    if not dirs:
-        return None
-    missing = [d for d in dirs if not (d / "ClientSettings" / "ClientAppSettings.json").exists()]
-    if not missing:
-        return None
-    fflags = build_custom_roblox_fflags(cfg)
-    for root in missing:
-        cs_dir = root / "ClientSettings"
-        cs_dir.mkdir(parents=True, exist_ok=True)
-        (cs_dir / "ClientAppSettings.json").write_text(json.dumps(fflags, indent=2), encoding="utf-8")
-    apply_game_windows_boost("roblox", dry_run=False)
-    return f"[Roblox Auto-Reinject] Detected new Roblox update — re-injected {len(fflags)} FFlags into {len(missing)} folder(s)."

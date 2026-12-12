@@ -409,7 +409,6 @@ export function App() {
               />
             ) : page === "games" ? (
               <GameProfilesPage
-                robloxProfiles={catalog?.roblox_profiles || []}
                 recommendedGames={catalog?.recommended_games || []}
                 dryRun={dryRun}
                 onNotify={notify}

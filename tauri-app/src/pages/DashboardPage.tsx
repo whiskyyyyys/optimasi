@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { rpcCall } from "../api/rpc";
 import { ActivityJournal } from "../journal/ActivityJournal";
+import { SystemComparison } from "../compare/SystemComparison";
 import type { HealthScoreData, MemoryModeItem, PageId, PresetItem, SystemSnapshot, TelemetryTick, TweakItem } from "../types";
 
 interface DashboardPageProps {
@@ -205,6 +206,8 @@ export function DashboardPage({
           <button type="button" className="op-btn" onClick={() => onNavigate("ram")}>Open memory modes <ArrowUpRight size={13} /></button>
         </div>
       </section>
+
+      <SystemComparison tick={tick} connected={connected} />
 
       <section ref={journalRef} tabIndex={-1} className="op-journal-host" aria-label="Activity journal"><ActivityJournal /></section>
 

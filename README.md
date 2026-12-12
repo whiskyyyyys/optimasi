@@ -19,7 +19,7 @@ Native Windows 10/11 Performance, Gaming, RAM, Privacy & System Optimizer built 
 - **Windows Timer Resolution Controller** (ISLC-inspired) — Lock Windows kernel timer to `0.50 ms` via `ntdll!NtSetTimerResolution` for tighter frame pacing and lower input latency.
 - **Hardware Sensors & Health** — Live Laptop Battery Health (Design vs Full Charge mWh, wear %, cycle count), NVMe/SSD SMART status & temperature, and ACPI thermal zones.
 - **Extra Win11Debloat & Sophia Script Tweaks** — Taskbar right-click `End Task`, Lock Screen Spotlight Ads off, Fast Startup off.
-- **ADVAN 1701 (Ryzen 5 6600H + Radeon 660M) & Roblox Gaming Pack** — Dedicated Roblox FFlags (`Smooth 120 FPS` & `Ultra 240 FPS`), Roblox cache cleaner, and 8 tuned game profiles.
+- **ADVAN 1701 & Roblox tools** — Player texture presets, file verification, and cache maintenance without an FPS guarantee.
 - **RAM Optimizer** — ISLC-style Standby List purge, working-set trimmer, file cache flush, and live Top Processes manager.
 - **In-App GitHub Auto-Updater** — Automatically detects new GitHub Releases and downloads/installs updates directly inside the app.
 
@@ -69,6 +69,17 @@ Output installer:
 - **Search:** press `Ctrl+K` to focus tweak search and `Esc` to clear it.
 
 Preview changes only actions that accept it; it does not disable existing background automation such as the watchdog or tray actions. Review those independently. This refresh changes the Tauri frontend without changing the Windows sidecar, permissions, or installer.
+
+---
+
+## Roblox Config Check and Before & After
+- **Config Check** locates the desktop Roblox Player, reads `ClientSettings/ClientAppSettings.json`, and compares the chosen texture override with the values on disk. It does not edit Studio, game assets, or `GlobalBasicSettings`.
+- **Preview** performs no writes. **Save to Player** changes only the two Optimasi-managed texture keys and writes a version-specific backup. **Restore backup** restores those keys only. Existing unrelated JSON keys are preserved.
+- Close Roblox Player before saving, then reopen it. A file match is not proof the client applied the values and is not an FPS measurement. For supported FPS limits, use Roblox's own **Esc → Settings → Maximum Frame Rate** where available.
+- **Before & After** records two 10-second averages of system CPU, RAM and timer resolution, with no OS changes. Run the same workload for both samples. Measurements last for this app session.
+- Rebuild the bundled Python sidecar and Tauri app after updating source. Old installers lack the new file-check RPC and do not gain this feature by upgrading the frontend alone.
+
+References: [Roblox's published FastFlag allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569/1) · [Roblox graphics settings](https://en.help.roblox.com/hc/en-us/articles/203314310-Graphics-Quality) · [Maximum Frame Rate](https://devforum.roblox.com/t/introducing-the-maximum-framerate-setting/2995965/1).
 
 ---
 

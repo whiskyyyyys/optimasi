@@ -242,14 +242,14 @@ def test_game_profiles_and_roblox_fflags(tmp_path: Path) -> None:
 
     mock_rbx = tmp_path / "version-mock"
     mock_rbx.mkdir()
+    (mock_rbx / "RobloxPlayerBeta.exe").touch()
 
     ok, _ = apply_roblox_fflags("smooth_660m", target_dirs=[mock_rbx], dry_run=False)
     assert ok
     cfg = mock_rbx / "ClientSettings" / "ClientAppSettings.json"
     assert cfg.exists()
     data = json.loads(cfg.read_text(encoding="utf-8"))
-    assert data["DFIntTaskSchedulerTargetFps"] == 120
-    assert data["FFlagDebugGraphicsPreferD3D11"] is True
+    assert data == {"DFFlagTextureQualityOverrideEnabled": True, "DFIntTextureQualityOverride": 1}
 
     ok_rev, _ = revert_roblox_fflags(target_dirs=[mock_rbx], dry_run=False)
     assert ok_rev
@@ -260,26 +260,11 @@ def test_game_profiles_and_roblox_fflags(tmp_path: Path) -> None:
 
     from optimasi.core.game_profiles import build_custom_roblox_fflags, inject_custom_roblox_fflags
 
-    built = build_custom_roblox_fflags({
-        "renderer": "d3d11",
-        "render_kilopixels": 921,
-        "texture_quality": 0,
-        "msaa_off": True,
-        "low_mesh_lod": True,
-        "alt_enter_fullscreen": True,
-        "custom_json": '{"FIntGrassMovementReducedMotionFactor": 0}',
-    })
-    assert built["FFlagDebugGraphicsPreferD3D11"] is True
-    assert built["DFIntDebugDynamicRenderKiloPixels"] == 921
-    assert built["FIntDebugForceMSAASamples"] == 0
-    assert built["DFIntCSGLevelOfDetailSwitchingDistance"] == 0
-    assert built["FFlagHandleAltEnterFullscreenManually"] is True
-    assert built["FIntGrassMovementReducedMotionFactor"] == 0
+    built = build_custom_roblox_fflags({"texture_quality": 0})
+    assert built == {"DFFlagTextureQualityOverrideEnabled": True, "DFIntTextureQualityOverride": 0}
 
     ok_inj, msg_inj, _ = inject_custom_roblox_fflags(
-        {"fps_cap": 240, "renderer": "d3d11"},
-        target_dirs=[mock_rbx],
-        dry_run=True,
+        {"texture_quality": 1}, target_dirs=[mock_rbx], dry_run=True
     )
     assert ok_inj and "[DRY-RUN]" in msg_inj
 

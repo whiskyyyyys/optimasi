@@ -200,3 +200,23 @@ body.hud-mode #root {
   .op-searchwrap input { padding-right:8px; }
 }
 @media(prefers-reduced-motion:reduce) { .op-shell * { animation-duration:.01ms !important;transition-duration:.01ms !important;scroll-behavior:auto !important; } }
+.op-roblox-choice--selected { background:#24342a;color:var(--op-display);padding-inline:9px; }
+.op-roblox-choice:disabled { opacity:.65; }
+.op-roblox-details { margin-top:10px;font-size:11px;color:var(--op-muted); }
+.op-roblox-details summary { cursor:pointer;color:var(--op-accent); }
+.op-flag-values { display:grid;gap:5px;margin-top:6px; }
+.op-flag-values>div { display:flex;justify-content:space-between;gap:8px; }
+.op-flag-values code,.op-roblox-path { overflow-wrap:anywhere;font-size:10px; }
+.op-roblox-path { display:block;margin:8px 0;user-select:text; }
+.op-roblox-buttons { margin-top:14px; }
+.op-roblox-result { font-size:12px;margin-top:9px; }
+.op-roblox-targets { margin-top:8px; }
+.op-roblox-targets article { border-top:1px solid var(--op-line);padding:8px 0; }
+.op-roblox-targets h3,.op-roblox-tips h3 { font-size:12px;color:var(--op-display);font-weight:650; }
+.op-roblox-targets article>p { font-size:11px; }
+.op-roblox-steps { margin-top:10px;padding-left:20px;list-style:decimal;color:var(--op-muted);font-size:12px; }
+.op-roblox-steps li+li { margin-top:5px; }
+.op-roblox-tips { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px;margin-top:12px; }
+.op-roblox-tips article { border:1px solid var(--op-line);padding:8px;border-radius:6px; }
+.op-roblox-tips p { font-size:11px;color:var(--op-muted); }
+.op-roblox-tips .op-btn { margin-top:7px; }
