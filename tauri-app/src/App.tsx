@@ -20,7 +20,8 @@ import { onBackendLog, rpcCall, toggleHudWindow } from "./api/rpc";
 import { MiniHud } from "./components/MiniHud";
 import { Titlebar } from "./components/Titlebar";
 import { TweakCategoryView } from "./components/TweakCategoryView";
-import { UpdateModal, type AppUpdateInfo } from "./components/UpdateModal";
+import { UpdateModal } from "./components/UpdateModal";
+import { checkNativeUpdate, type AppUpdateInfo } from "./api/updates";
 import { BackupUpdatesPage } from "./pages/BackupUpdatesPage";
 import { BoosterTimerPage } from "./pages/BoosterTimerPage";
 import { CleanerRepairPage } from "./pages/CleanerRepairPage";
@@ -198,18 +199,17 @@ export function App() {
       }
 
       try {
-        const [upd, settings] = await Promise.all([
-          rpcCall<{ update: AppUpdateInfo | null }>("check_update"),
-          rpcCall<{ last_skipped_version?: string }>("get_settings"),
-        ]);
-        if (upd?.update?.latest_version) {
-          setUpdateInfo(upd.update);
-          if (settings?.last_skipped_version !== upd.update.latest_version) {
+        const settings = await rpcCall<{ auto_check_updates?: boolean; last_skipped_version?: string }>("get_settings");
+        if (disposed || settings.auto_check_updates === false) return;
+        const update = await checkNativeUpdate();
+        if (!disposed && update) {
+          setUpdateInfo(update);
+          if (settings.last_skipped_version !== update.latest_version) {
             setShowUpdateModal(true);
             notify(
               "info",
-              `Update v${upd.update.latest_version} Tersedia`,
-              "Klik 'Update Sekarang' untuk upgrade otomatis di dalam aplikasi."
+              `Update v${update.latest_version} Tersedia`,
+              "Pembaruan bisa dipasang langsung dari Optimasi."
             );
           }
         }
@@ -431,7 +431,12 @@ export function App() {
               />
             ) : page === "backup" ? (
               <BackupUpdatesPage
-                version={snapshot?.version || "3.1.0"}
+                version={snapshot?.version}
+                onChecked={(info) => setUpdateInfo(info)}
+                onShowUpdate={(info) => {
+                  setUpdateInfo(info);
+                  setShowUpdateModal(true);
+                }}
                 dryRun={dryRun}
                 onNotify={notify}
               />
@@ -488,7 +493,6 @@ export function App() {
       {showUpdateModal && updateInfo && (
         <UpdateModal
           update={updateInfo}
-          dryRun={dryRun}
           onClose={() => setShowUpdateModal(false)}
           onSkipVersion={async (ver) => {
             try {
@@ -499,7 +503,6 @@ export function App() {
             setShowUpdateModal(false);
             notify("info", `Versi v${ver} dilewati`, "Kamu tetap bisa update kapan saja lewat tombol di atas.");
           }}
-          onNotify={notify}
         />
       )}
 

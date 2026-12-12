@@ -5,7 +5,6 @@ Protocol:
   Response (stdout line): {"id": 1, "ok": true, "result": {...}}
                           {"id": 1, "ok": false, "error": "..."}
   Event (stdout line):    {"event": "log", "line": "..."}
-                          {"event": "update_progress", "downloaded": 0, "total": 0, "speed_kbps": 0.0}
 """
 
 from __future__ import annotations
@@ -82,14 +81,7 @@ from optimasi.core.timer_resolution import (
     get_timer_resolution,
     set_high_resolution_timer,
 )
-from optimasi.core.updater import (
-    UpdateInfo,
-    check_for_updates,
-    download_update,
-    launch_update_installer,
-    load_settings,
-    save_settings,
-)
+from optimasi.core.updater import load_settings, save_settings
 from optimasi.core.winget_manager import (
     CURATED_WINGET_APPS,
     install_winget_apps,
@@ -121,7 +113,6 @@ _WATCHDOG.configure({
 })
 _NET_LOCK = threading.Lock()
 _LAST_NET: tuple[float, int, int] = (0.0, 0, 0)
-_LAST_UPDATE_INFO: UpdateInfo | None = None
 
 _MEM_STATE_LOCK = threading.Lock()
 _MEM_MODE_STATE: dict[str, Any] = {
@@ -268,7 +259,6 @@ def handle_request(
     emit_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> Any:
     """Dispatch a single JSON-RPC method and return a JSON-serializable result."""
-    global _LAST_UPDATE_INFO
     p = params or {}
 
     def log_cb(line: str) -> None:
@@ -675,41 +665,6 @@ def handle_request(
     if method == "revert_session":
         ok, msg = revert_session(str(p["path"]), dry_run=bool(p.get("dry_run", False)), log_cb=log_cb)
         return {"ok": ok, "message": msg}
-
-    if method == "check_update":
-        info, err = check_for_updates()
-        _LAST_UPDATE_INFO = info
-        return {
-            "update": dataclasses.asdict(info) if info else None,
-            "error": err,
-            "current_version": APP_VERSION,
-        }
-
-    if method == "download_and_install_update":
-        info = _LAST_UPDATE_INFO
-        if info is None:
-            info, err = check_for_updates()
-            _LAST_UPDATE_INFO = info
-            if info is None:
-                return {"ok": False, "message": err or "Already on the latest version."}
-        dry_run = bool(p.get("dry_run", False))
-        if dry_run:
-            return {"ok": True, "message": f"[DRY-RUN] Would download & install {info.tag_name} ({info.asset_name})."}
-
-        def prog_cb(dl: int, total: int, speed: float) -> None:
-            if emit_event:
-                emit_event({
-                    "event": "update_progress",
-                    "downloaded": dl,
-                    "total": total,
-                    "speed_kbps": round(speed, 1),
-                })
-
-        log_cb(f"Downloading {info.asset_name} ({info.tag_name})...")
-        path = download_update(info, progress_cb=prog_cb)
-        log_cb(f"Downloaded to {path}. Launching installer...")
-        ok, msg = launch_update_installer(path, info.is_installer, dry_run=False)
-        return {"ok": ok, "message": msg, "path": str(path)}
 
     if method == "get_settings":
         return load_settings()

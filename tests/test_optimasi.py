@@ -18,12 +18,7 @@ from optimasi.core.executor import (
 )
 from optimasi.core.health_score import evaluate_optimization_score
 from optimasi.core.system_info import get_system_snapshot, get_top_processes, terminate_process
-from optimasi.core.updater import (
-    is_newer_version,
-    launch_update_installer,
-    parse_semver,
-    select_release_asset,
-)
+from optimasi.core.updater import load_settings, save_settings
 from optimasi.tweaks import ALL_TWEAKS, CATEGORIES, PRESETS, TWEAK_BY_ID, get_preset_tweaks, search_tweaks
 from optimasi.tweaks.models import RiskLevel
 
@@ -92,23 +87,16 @@ def test_health_score_structure() -> None:
     assert len(score["checks"]) == 8
 
 
-def test_updater_semver_and_asset_selection(tmp_path: Path) -> None:
-    assert parse_semver("v2.1.0") == (2, 1, 0)
-    assert is_newer_version("v2.1.0", "2.0.0") is True
-    assert is_newer_version("v2.0.0", "2.0.0") is False
-    assert is_newer_version("v1.0.0", "2.0.0") is False
-
-    assets = [
-        {"name": "OptimasiWindows.exe", "browser_download_url": "https://example.com/portable.exe"},
-        {"name": "OptimasiWindows-Setup-2.1.0.exe", "browser_download_url": "https://example.com/setup.exe"},
-    ]
-    chosen = select_release_asset(assets)
-    assert chosen is not None
-    assert chosen["name"] == "OptimasiWindows-Setup-2.1.0.exe"
-
-    fake_setup = tmp_path / "OptimasiWindows-Setup-2.1.0.exe"
-    ok, msg = launch_update_installer(fake_setup, is_installer=True, dry_run=True)
-    assert ok and "[DRY-RUN]" in msg
+def test_update_preferences_preserve_saved_settings(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    settings = load_settings()
+    assert settings["auto_check_updates"] is True
+    settings.update(auto_check_updates=False, last_skipped_version="3.4.2", another_preference=123)
+    save_settings(settings)
+    restored = load_settings()
+    assert restored["auto_check_updates"] is False
+    assert restored["last_skipped_version"] == "3.4.2"
+    assert restored["another_preference"] == 123
 
 
 def test_booster_and_thermal_dry_run() -> None:

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, History, RefreshCw, RotateCcw, Save, ShieldCheck } from "lucide-react";
-import { onUpdateProgress, quitApp, rpcCall, type UpdateProgressPayload } from "../api/rpc";
+import { rpcCall } from "../api/rpc";
+import { checkNativeUpdate, type AppUpdateInfo } from "../api/updates";
 
 interface UndoSession {
   path: string;
@@ -9,28 +10,22 @@ interface UndoSession {
   entry_count?: number;
 }
 
-interface UpdateInfo {
-  current_version: string;
-  latest_version: string;
-  tag_name: string;
-  release_name: string;
-  changelog: string;
-  asset_name: string;
-  asset_size: number;
-}
-
 interface BackupUpdatesPageProps {
-  version: string;
+  version?: string;
+  onChecked: (info: AppUpdateInfo | null) => void;
+  onShowUpdate: (info: AppUpdateInfo) => void;
   dryRun: boolean;
   onNotify: (type: "info" | "success" | "warning" | "error", title: string, detail?: string) => void;
 }
 
-export function BackupUpdatesPage({ version, dryRun, onNotify }: BackupUpdatesPageProps) {
+export function BackupUpdatesPage({ version, dryRun, onNotify, onChecked, onShowUpdate }: BackupUpdatesPageProps) {
   const [sessions, setSessions] = useState<UndoSession[]>([]);
   const [busy, setBusy] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const [updateStatus, setUpdateStatus] = useState<string>("Click Check for Updates to query GitHub Releases.");
-  const [progress, setProgress] = useState<UpdateProgressPayload | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<string>("Versi baru muncul di sini tanpa unduh installer manual.");
+  const [checking, setChecking] = useState(false);
+  const [automatic, setAutomatic] = useState<boolean | null>(null);
+  const [savingPreference, setSavingPreference] = useState(false);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -42,15 +37,28 @@ export function BackupUpdatesPage({ version, dryRun, onNotify }: BackupUpdatesPa
   }, []);
 
   useEffect(() => {
+    let active = true;
     loadSessions();
-    let unlisten: (() => void) | undefined;
-    onUpdateProgress((p) => setProgress(p)).then((u) => {
-      unlisten = u;
-    });
-    return () => {
-      if (unlisten) unlisten();
-    };
+    rpcCall<{ auto_check_updates: boolean }>("get_settings").then((settings) => {
+      if (active) setAutomatic(settings.auto_check_updates !== false);
+    }).catch(() => {});
+    return () => { active = false; };
   }, [loadSessions]);
+
+  const toggleAutomatic = async () => {
+    if (automatic === null || savingPreference) return;
+    setSavingPreference(true);
+    try {
+      const res = await rpcCall<{ auto_check_updates: boolean }>("update_setting", {
+        key: "auto_check_updates", value: !automatic,
+      });
+      setAutomatic(res.auto_check_updates);
+    } catch (e) {
+      onNotify("error", "Pengaturan tidak tersimpan", String(e));
+    } finally {
+      setSavingPreference(false);
+    }
+  };
 
   const handleRestorePoint = async () => {
     setBusy(true);
@@ -98,50 +106,20 @@ export function BackupUpdatesPage({ version, dryRun, onNotify }: BackupUpdatesPa
   };
 
   const handleCheckUpdate = async () => {
-    setBusy(true);
-    setUpdateStatus("Checking GitHub Releases...");
+    setChecking(true);
+    setUpdateInfo(null);
+    setUpdateStatus("Mengecek versi di GitHub…");
     try {
-      const res = await rpcCall<{ update: UpdateInfo | null; error: string | null }>("check_update");
-      if (res.error) {
-        setUpdateStatus(res.error);
-        onNotify("warning", "Update Check", res.error);
-      } else if (res.update) {
-        setUpdateInfo(res.update);
-        setUpdateStatus(`New version v${res.update.latest_version} available (${res.update.asset_name}).`);
-        onNotify("info", `Update v${res.update.latest_version} Available`, "Ready to download & install.");
-      } else {
-        setUpdateInfo(null);
-        setUpdateStatus(`You are up to date on Optimasi Windows v${version}.`);
-        onNotify("success", "Up to Date", `Optimasi Windows v${version} is the latest release.`);
-      }
+      const info = await checkNativeUpdate();
+      setUpdateInfo(info);
+      onChecked(info);
+      setUpdateStatus(info ? `Versi v${info.latest_version} tersedia.` : "Optimasi sudah di versi terbaru.");
     } catch (e) {
-      setUpdateStatus(String(e));
+      setUpdateStatus(`Pengecekan gagal. Coba lagi. ${String(e)}`);
     } finally {
-      setBusy(false);
+      setChecking(false);
     }
   };
-
-  const handleInstallUpdate = async () => {
-    setBusy(true);
-    try {
-      const res = await rpcCall<{ ok: boolean; message: string }>("download_and_install_update", {
-        dry_run: dryRun,
-      });
-      onNotify(res.ok ? "success" : "warning", "Auto-Updater", res.message);
-      if (res.ok && !dryRun) {
-        setTimeout(() => {
-          quitApp();
-        }, 700);
-      }
-    } catch (e) {
-      onNotify("error", "Update install failed", String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const pct =
-    progress && progress.total > 0 ? Math.min(100, Math.round((progress.downloaded / progress.total) * 100)) : 0;
 
   return (
     <div className="space-y-5">
@@ -158,9 +136,9 @@ export function BackupUpdatesPage({ version, dryRun, onNotify }: BackupUpdatesPa
           <div>
             <div className="flex items-center gap-2">
               <Download className="w-4 h-4 text-white" />
-              <h2 className="text-[14px] font-semibold text-white">In-App GitHub Auto-Updater</h2>
+              <h2 className="text-[14px] font-semibold text-white">Pembaruan Optimasi</h2>
               <span className="mono-num text-[10px] px-1.5 py-0.5 rounded bg-white/[0.025] border border-white/[0.09] text-zinc-400">
-                Current v{version}
+                {version ? `v${version}` : "Windows"}
               </span>
             </div>
             <p className="text-[12px] text-zinc-400 mt-0.5">{updateStatus}</p>
@@ -168,36 +146,30 @@ export function BackupUpdatesPage({ version, dryRun, onNotify }: BackupUpdatesPa
           <div className="flex items-center gap-2">
             <button
               onClick={handleCheckUpdate}
-              disabled={busy}
+              disabled={checking}
               className="h-8 px-3 rounded bg-white/[0.05] border border-white/[0.1] hover:border-white/25 text-[12px] font-medium text-zinc-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Check for Updates
+              {checking ? "Mengecek..." : "Cek pembaruan"}
             </button>
             {updateInfo && (
               <button
-                onClick={handleInstallUpdate}
+                onClick={() => onShowUpdate(updateInfo)}
                 disabled={busy}
                 className="h-8 px-3.5 rounded bg-white hover:bg-zinc-200 text-[#09090B] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download & Install v{updateInfo.latest_version}
+                Lihat v{updateInfo.latest_version}
               </button>
             )}
           </div>
         </div>
 
-        {progress && (
-          <div className="space-y-1">
-            <div className="flex justify-between text-[11px] mono-num text-zinc-400">
-              <span>Downloading update... {pct}%</span>
-              <span>{progress.speed_kbps.toFixed(0)} KB/s</span>
-            </div>
-            <div className="w-full h-1.5 rounded-full bg-white/[0.025] overflow-hidden">
-              <div className="h-full bg-white transition-all" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-        )}
+        <label className="flex items-center gap-2 text-[12px] text-zinc-300">
+          <input type="checkbox" checked={automatic ?? false} disabled={automatic === null || savingPreference}
+            onChange={toggleAutomatic} className="accent-emerald-500" />
+          Cek pembaruan saat Optimasi dibuka
+        </label>
       </div>
 
       {/* Backup Controls */}

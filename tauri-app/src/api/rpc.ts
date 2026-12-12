@@ -33,17 +33,3 @@ export async function onBackendLog(cb: (line: string) => void): Promise<Unlisten
     }
   });
 }
-
-export interface UpdateProgressPayload {
-  downloaded: number;
-  total: number;
-  speed_kbps: number;
-}
-
-export async function onUpdateProgress(
-  cb: (payload: UpdateProgressPayload) => void
-): Promise<UnlistenFn> {
-  return listen<UpdateProgressPayload>("update-progress", (event) => {
-    cb(event.payload);
-  });
-}

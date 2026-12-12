@@ -1,4 +1,4 @@
-# Optimasi Windows v3.0.0
+# Optimasi Windows
 
 Native Windows 10/11 Performance, Gaming, RAM, Privacy & System Optimizer built with **Tauri v2 (Rust + WebView2 + React/Tailwind)** and a lean **Python 3.11 + Nuitka** optimization engine sidecar.
 
@@ -21,13 +21,13 @@ Native Windows 10/11 Performance, Gaming, RAM, Privacy & System Optimizer built 
 - **Extra Win11Debloat & Sophia Script Tweaks** — Taskbar right-click `End Task`, Lock Screen Spotlight Ads off, Fast Startup off.
 - **ADVAN 1701 & Roblox tools** — Player texture presets, file verification, and cache maintenance without an FPS guarantee.
 - **RAM Optimizer** — ISLC-style Standby List purge, working-set trimmer, file cache flush, and live Top Processes manager.
-- **In-App GitHub Auto-Updater** — Automatically detects new GitHub Releases and downloads/installs updates directly inside the app.
+- **In-App GitHub Auto-Updater** — Checks for updates when Optimasi opens. Since v3.4.1, downloads are verified by the native Tauri updater before passive installation and restart.
 
 ---
 
 ## Installation (Windows 10/11)
 
-1. Download **`OptimasiWindows-Setup-3.0.0.exe`** from [GitHub Releases](https://github.com/whiskyyyyys/optimasi/releases/latest).
+1. Download **`OptimasiWindows-Setup-3.4.1-x64.exe`** from [GitHub Releases](https://github.com/whiskyyyyys/optimasi/releases/latest).
 2. Run the installer — it installs cleanly to `C:\Program Files\Optimasi Windows` with Start Menu and Desktop shortcuts.
 3. Launch **Optimasi Windows** — Windows UAC will automatically elevate it as Administrator.
 
@@ -53,12 +53,12 @@ Native Windows 10/11 Performance, Gaming, RAM, Privacy & System Optimizer built 
 ### 3. Build Tauri v2 App & Windows NSIS Installer
 ```powershell
 Set-Location tauri-app
-npm.cmd install
+npm.cmd ci
 npm.cmd run tauri build
 ```
 
 Output installer:
-`tauri-app\src-tauri\target\release\bundle\nsis\Optimasi Windows_3.0.0_x64-setup.exe`
+`tauri-app\src-tauri\target\release\bundle\nsis\Optimasi Windows_<version>_x64-setup.exe`
 
 ---
 
@@ -88,3 +88,26 @@ References: [Roblox's published FastFlag allowlist](https://devforum.roblox.com/
 - **Dry-Run Mode**: Toggle `DRY-RUN ON` in the titlebar to preview any tweak without modifying Windows.
 - **Automatic Undo Sessions**: Every live tweak run saves previous registry/service states to `%LOCALAPPDATA%\OptimasiWindows\sessions` for 1-click revert.
 - **System Restore Points & `.reg` Backups**: Built into the **Backup & Updates** page.
+
+## Publishing Windows updates
+
+Keep the updater public key in the app configuration. Custody of the matching encrypted
+private key and its password belongs to the release maintainer. Never commit either
+secret. Losing the key means existing installations need a new trusted bootstrap.
+
+1. Bump the same version in the app, frontend package and lockfile, Rust package, and Python
+   engine. Rebuild the sidecar before producing the Tauri installer.
+2. Provide `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as local
+   environment variables (or private CI secrets) for the release build. Use `npm.cmd run tauri dev`
+   for UI development without release signing.
+3. After building, run `node scripts/prepare-release.mjs "<installer.exe>" "<new-output-directory>" "<release-notes.md>"`
+   from `tauri-app`. It verifies the installer signature and produces the installer, signature,
+   SHA-256 checksum, and `latest.json`.
+4. Attach all four files to a **draft** GitHub Release named `v<version>` targeting the exact
+   source commit. Verify the uploads before publishing it as the latest stable release.
+   Do not overwrite old release assets. The in-app updater reads the latest release's
+   `latest.json`; the v3.4.0 updater reads the GitHub release tag and its setup executable directly.
+
+For v3.4.0 users, the first transition can still use the legacy updater. The signed
+in-app update path applies from v3.4.1 onward. Contact a maintainer if an in-app
+download or verification fails; do not bypass verification.

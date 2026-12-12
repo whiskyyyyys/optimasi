@@ -69,6 +69,7 @@ pub struct SidecarManager {
     proc: Arc<Mutex<Option<RunningSidecar>>>,
     pending: PendingMap,
     next_id: AtomicU64,
+    rpc_gate: tokio::sync::RwLock<()>,
 }
 
 impl SidecarManager {
@@ -78,6 +79,7 @@ impl SidecarManager {
             proc: Arc::new(Mutex::new(None)),
             pending: Arc::new(Mutex::new(HashMap::new())),
             next_id: AtomicU64::new(1),
+            rpc_gate: tokio::sync::RwLock::new(()),
         }
     }
 
@@ -213,9 +215,6 @@ impl SidecarManager {
                                 let _ = app.emit("backend-log", msg.to_string());
                             }
                         }
-                        "update_progress" => {
-                            let _ = app.emit("update-progress", val);
-                        }
                         _ => {}
                     }
                 }
@@ -234,6 +233,7 @@ impl SidecarManager {
     }
 
     pub async fn call(&self, method: String, params: Value) -> Result<Value, String> {
+        let _guard = self.rpc_gate.try_read().map_err(|_| "Pembaruan Optimasi sedang dipasang.")?;
         self.ensure_started()?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
@@ -336,9 +336,12 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+mod updates;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
@@ -373,7 +376,7 @@ pub fn run() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("Optimasi Windows v3.4.0 (Running in Background)")
+                .tooltip(format!("Optimasi Windows v{} (Running in Background)", app.package_info().version))
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         show_or_recreate_main_window(app);
@@ -416,7 +419,7 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc_call, toggle_hud_window, quit_app])
+        .invoke_handler(tauri::generate_handler![rpc_call, toggle_hud_window, quit_app, updates::check_native_update, updates::install_native_update])
         .build(tauri::generate_context!())
         .expect("error while building Optimasi Windows Tauri application");
 
