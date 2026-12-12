@@ -62,6 +62,16 @@ Output installer:
 
 ---
 
+## Control Center
+- **Live dashboard:** recent CPU and RAM samples, storage and timer status, and a clear connection indicator. The system check reports configuration checks, not measured performance.
+- **Preset Review:** inspect catalog actions before running them. The dashboard starts in Preview. Advanced bundles, bundles with extra operations, and presets with missing action details cannot be applied from this view.
+- **Activity Journal:** stores only the last 20 supported operations on this device (preset, memory mode, and MemReduct cleanup). It stores the time, mode, and outcome, not RPC arguments, paths, or raw engine output. You can clear it or export a plain-text summary.
+- **Search:** press `Ctrl+K` to focus tweak search and `Esc` to clear it.
+
+Preview changes only actions that accept it; it does not disable existing background automation such as the watchdog or tray actions. Review those independently. This refresh changes the Tauri frontend without changing the Windows sidecar, permissions, or installer.
+
+---
+
 ## Safety & Reversibility
 
 - **Dry-Run Mode**: Toggle `DRY-RUN ON` in the titlebar to preview any tweak without modifying Windows.
