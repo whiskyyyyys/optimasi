@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   MemoryStick,
   Package,
+  Palette,
   Shield,
   Sliders,
   Trash2,
@@ -22,6 +23,9 @@ import { Titlebar } from "./components/Titlebar";
 import { TweakCategoryView } from "./components/TweakCategoryView";
 import { UpdateModal } from "./components/UpdateModal";
 import { checkNativeUpdate, type AppUpdateInfo } from "./api/updates";
+import { AppearancePage } from "./appearance/AppearancePage";
+import { useAppearance } from "./appearance/useAppearance";
+import { WindowsQuickTweaks } from "./pages/WindowsQuickTweaks";
 import { BackupUpdatesPage } from "./pages/BackupUpdatesPage";
 import { BoosterTimerPage } from "./pages/BoosterTimerPage";
 import { CleanerRepairPage } from "./pages/CleanerRepairPage";
@@ -56,6 +60,7 @@ const NAV_GROUPS = [
   {
     label: "Tweaks",
     items: [
+      { id: "quick" as const, label: "Quick Tweaks", icon: Zap },
       { id: "cat_cpu" as PageId, label: "CPU & Power", icon: Cpu, cat: "CPU & Power" },
       { id: "cat_gpu" as PageId, label: "GPU & Gaming", icon: Gauge, cat: "GPU & Gaming" },
       { id: "cat_network" as PageId, label: "Network & DNS", icon: Globe, cat: "Network & DNS" },
@@ -71,6 +76,7 @@ const NAV_GROUPS = [
       { id: "sensors" as PageId, label: "Hardware Sensors", icon: Activity },
       { id: "cleaner" as PageId, label: "Cleaner & Repair", icon: Trash2 },
       { id: "backup" as PageId, label: "Backup & Updates", icon: History },
+      { id: "appearance" as const, label: "Tampilan", icon: Palette },
     ],
   },
 ];
@@ -110,11 +116,15 @@ function normalizeHealth(raw: EngineHealth): HealthScoreData {
 }
 
 export function App() {
+  const appearance = useAppearance();
   if (typeof window !== "undefined" && window.location.hash === "#hud") {
-    return <MiniHud />;
+    return <div className="op-mini-theme"><MiniHud /></div>;
   }
+  return <MainApp appearance={appearance} />;
+}
 
-  const [page, setPage] = useState<PageId>("dashboard");
+function MainApp({ appearance }: { appearance: ReturnType<typeof useAppearance> }) {
+  const [page, setPage] = useState<PageId | "appearance" | "quick">("dashboard");
   const [dryRun, setDryRun] = useState(true);
   const [connected, setConnected] = useState(false);
   const [hudActive, setHudActive] = useState(false);
@@ -296,7 +306,7 @@ export function App() {
   return (
     <div className="op-shell h-screen w-screen flex flex-col overflow-hidden">
       <Titlebar
-        version={snapshot?.version || "3.1.0"}
+        version={snapshot?.version ?? ""}
         isAdmin={snapshot?.is_admin}
         dryRun={dryRun}
         onToggleDryRun={() => {
@@ -310,6 +320,7 @@ export function App() {
         onToggleConsole={() => setConsoleOpen((c) => !c)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onOpenAppearance={() => { setSearchQuery(""); setPage("appearance"); }}
         updateAvailable={updateInfo?.latest_version || null}
         onOpenUpdates={() => {
           if (updateInfo) setShowUpdateModal(true);
@@ -353,14 +364,14 @@ export function App() {
           </nav>
 
           {/* Compact Footer Telemetry */}
-          <div className="op-sidebar-foot mono-num space-y-1">
+          <div className="op-sidebar-foot mono-num space-y-1" aria-label="Quick telemetry">
             <div className="flex items-center justify-between">
               <span>CPU</span>
-              <span className="text-zinc-200">{tick ? `${tick.cpu_percent.toFixed(0)}%` : "--"}</span>
+              <strong>{tick ? `${tick.cpu_percent.toFixed(0)}%` : "--"}</strong>
             </div>
             <div className="flex items-center justify-between">
               <span>RAM</span>
-              <span className="text-emerald-400">{tick ? `${tick.ram_percent.toFixed(0)}%` : "--"}</span>
+              <strong>{tick ? `${tick.ram_percent.toFixed(0)}%` : "--"}</strong>
             </div>
             <div className="flex items-center justify-between">
               <span>MEM</span>
@@ -371,7 +382,8 @@ export function App() {
 
         {/* Main Workspace */}
         <main className="op-workspace flex-1 flex flex-col min-w-0 overflow-hidden">
-          <div className="op-scroll flex-1 overflow-y-auto">
+          <div className="op-scroll flex-1 overflow-y-auto" key={searchQuery.trim() ? "search" : page}>
+            <div className="op-route">
             {searchQuery.trim() ? (
               <TweakCategoryView
                 category={`Search: "${searchQuery}"`}
@@ -380,6 +392,10 @@ export function App() {
                 dryRun={dryRun}
                 onNotify={notify}
               />
+            ) : page === "appearance" ? (
+              <AppearancePage {...appearance} />
+            ) : page === "quick" ? (
+              <WindowsQuickTweaks />
             ) : page === "dashboard" ? (
               <DashboardPage
                 snapshot={snapshot}
@@ -450,11 +466,12 @@ export function App() {
                 onNotify={notify}
               />
             ) : null}
+            </div>
           </div>
 
           {/* Collapsible Live Log Drawer */}
           {consoleOpen && (
-            <div className="h-44 shrink-0 border-t border-white/[0.08] bg-[#060608] flex flex-col">
+            <div className="op-log h-44 shrink-0 border-t flex flex-col">
               <div className="h-7 px-3.5 border-b border-white/[0.06] flex items-center justify-between text-[11px]">
                 <span className="font-medium text-zinc-400">Engine Output ({logs.length})</span>
                 <div className="flex items-center gap-2.5">

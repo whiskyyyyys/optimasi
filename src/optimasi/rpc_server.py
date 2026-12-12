@@ -537,11 +537,15 @@ def handle_request(
             ok, msg, flags = inject_custom_roblox_fflags(options, dry_run=dry_run)
             extra = {"injected_count": len(flags) if ok and not dry_run else 0,
                      "active_fflags": flags if ok and not dry_run else {}}
-        elif method == "apply_roblox_profile":
-            key = str(p.get("profile_key", "smooth_660m"))
-            ok, msg = apply_roblox_fflags(key, dry_run=dry_run)
         else:
-            ok, msg = revert_roblox_fflags(dry_run=dry_run)
+            token = p.get("target_token")
+            if not dry_run and not (isinstance(token, str) and len(token) == 64):
+                ok, msg = False, "Cek folder Player sebelum menyimpan atau memulihkan."
+            elif method == "apply_roblox_profile":
+                key = str(p.get("profile_key", "smooth_660m"))
+                ok, msg = apply_roblox_fflags(key, dry_run=dry_run, expected_target=token)
+            else:
+                ok, msg = revert_roblox_fflags(dry_run=dry_run, expected_target=token)
         log_cb(msg)
         return {"ok": ok, "message": msg, "dry_run": dry_run,
                 "game_effect_verified": False, **extra}

@@ -25,6 +25,11 @@ interface DashboardPageProps {
   onNotify: (type: "info" | "success" | "warning" | "error", title: string, detail?: string) => void;
 }
 
+function MetricTrack({ value }: { value?: number }) {
+  const width = typeof value === "number" && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+  return <div className="op-metric-track" aria-hidden="true"><i style={{ width: width + "%" }} /></div>;
+}
+
 const fmt = (v: number | undefined, digits = 0, unit = "") =>
   typeof v === "number" && Number.isFinite(v) ? `${v.toFixed(digits)}${unit}` : "—";
 
@@ -135,8 +140,8 @@ export function DashboardPage({
     <div className="op-overview">
       <header className="op-overview-head">
         <div>
-          <div className="op-kicker"><span /> SYSTEM WORKSPACE</div>
-          <h1>Control center</h1>
+          <div className="op-kicker"><span /> 01 / SYSTEM CONTROL</div>
+          <h1>Control Center</h1>
           <p className="op-subtitle">
             {snapshot ? [snapshot.cpu.name, gpu, `${fmt(snapshot.ram.total_gb, 1)} GB RAM`].filter(Boolean).join(" · ")
               : "Hardware details appear when the local engine connects."}
@@ -144,14 +149,15 @@ export function DashboardPage({
         </div>
         <div className="op-head-actions">
           <span className={`op-engine ${connected ? "op-engine--connected" : ""}`}><i />{connected ? "Engine connected" : tick ? "Telemetry interrupted" : "Waiting for engine"}</span>
+          <button type="button" className="op-btn" onClick={() => onNavigate("games")}>Roblox <ArrowUpRight size={13} /></button>
           <button type="button" className="op-btn" onClick={viewJournal}><Clock3 size={14} /> Activity <ArrowDownRight size={13} /></button>
         </div>
       </header>
 
       <section className="op-metrics" aria-label="System telemetry">
-        <article><div className="op-metric-title"><Cpu size={15} /> Processor</div><div className="op-metric-val">{fmt(tick?.cpu_percent, 1, "%")}</div><small>{snapshot ? `${snapshot.cpu.physical_cores} cores · ${snapshot.cpu.logical_cores} threads` : "Usage"}</small></article>
-        <article><div className="op-metric-title"><MemoryStick size={15} /> Memory</div><div className="op-metric-val">{fmt(tick?.ram_percent, 0, "%")}</div><small>{tick ? `${fmt(tick.ram_available_gb, 1)} GB available` : "RAM in use"}</small></article>
-        <article><div className="op-metric-title"><HardDrive size={15} /> System drive</div><div className="op-metric-val">{fmt(tick?.disk_percent ?? snapshot?.disk_c.percent, 0, "%")}</div><small>{snapshot ? `${fmt(snapshot.disk_c.free_gb)} GB free on C:` : "Storage in use"}</small></article>
+        <article><div className="op-metric-title"><Cpu size={15} /> Processor</div><div className="op-metric-val">{fmt(tick?.cpu_percent, 1, "%")}</div><small>{snapshot ? `${snapshot.cpu.physical_cores} cores · ${snapshot.cpu.logical_cores} threads` : "Usage"}</small><MetricTrack value={tick?.cpu_percent} /></article>
+        <article><div className="op-metric-title"><MemoryStick size={15} /> Memory</div><div className="op-metric-val">{fmt(tick?.ram_percent, 0, "%")}</div><small>{tick ? `${fmt(tick.ram_available_gb, 1)} GB available` : "RAM in use"}</small><MetricTrack value={tick?.ram_percent} /></article>
+        <article><div className="op-metric-title"><HardDrive size={15} /> System drive</div><div className="op-metric-val">{fmt(tick?.disk_percent ?? snapshot?.disk_c.percent, 0, "%")}</div><small>{snapshot ? `${fmt(snapshot.disk_c.free_gb)} GB free on C:` : "Storage in use"}</small><MetricTrack value={tick?.disk_percent ?? snapshot?.disk_c.percent} /></article>
         <article><div className="op-metric-title"><Gauge size={15} /> Kernel timer</div><div className="op-metric-val">{fmt(tick?.timer_current_ms, 2)}<span> ms</span></div><small>{tick ? (tick.timer_active ? "Timer lock active" : "Windows managed") : "Waiting for telemetry"}</small></article>
       </section>
 

@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -41,6 +42,9 @@ def main() -> int:
 
     BUILD_OUT.mkdir(parents=True, exist_ok=True)
 
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    version = project["project"]["version"] + ".0"
+
     cmd = [
         sys.executable,
         "-m",
@@ -58,8 +62,8 @@ def main() -> int:
         "--include-package=optimasi.tweaks",
         "--company-name=WhisXD",
         "--product-name=Optimasi Windows Core",
-        "--file-version=3.4.0.0",
-        "--product-version=3.4.0.0",
+        f"--file-version={version}",
+        f"--product-version={version}",
         "--file-description=Optimasi Windows Optimization Engine Sidecar",
         str(ENTRYPOINT),
     ]

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Activity, Command, Minus, Search, ShieldCheck, ShieldOff, Square, Terminal, X } from "lucide-react";
+import { Activity, Aperture, Minus, Palette, Search, ShieldCheck, ShieldOff, Square, Terminal, X } from "lucide-react";
 
 interface TitlebarProps {
   version: string;
@@ -13,13 +13,14 @@ interface TitlebarProps {
   onToggleConsole: () => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  onOpenAppearance: () => void;
   updateAvailable: string | null;
   onOpenUpdates: () => void;
 }
 
 export function Titlebar({
   version, isAdmin, dryRun, onToggleDryRun, hudActive, onToggleHud, consoleOpen,
-  onToggleConsole, searchQuery, onSearchChange, updateAvailable, onOpenUpdates,
+  onToggleConsole, searchQuery, onSearchChange, onOpenAppearance, updateAvailable, onOpenUpdates,
 }: TitlebarProps) {
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -34,9 +35,9 @@ export function Titlebar({
   return (
     <header data-tauri-drag-region className="op-titlebar">
       <div data-tauri-drag-region className="op-brand">
-        <span className="op-brandmark" data-tauri-drag-region><Command size={17} /></span>
-        <div data-tauri-drag-region><strong data-tauri-drag-region>Optimasi<span> Windows</span></strong><small data-tauri-drag-region>CONTROL SURFACE</small></div>
-        <span className="op-version" data-tauri-drag-region>{version}</span>
+        <span className="op-brandmark" data-tauri-drag-region><Aperture size={17} /></span>
+        <div data-tauri-drag-region><strong data-tauri-drag-region>Optimasi<span> Windows</span></strong><small data-tauri-drag-region>DESKTOP WORKSPACE</small></div>
+        {version && <span className="op-version" data-tauri-drag-region>v{version}</span>}
       </div>
       <div className="op-searchwrap">
         <Search size={14} className="op-search-icon" />
@@ -57,6 +58,7 @@ export function Titlebar({
         </button>
         <button type="button" className="op-tool" onClick={onToggleHud} title="Toggle mini HUD" aria-label="Toggle mini HUD" aria-pressed={hudActive}><Activity size={15} /></button>
         <button type="button" className="op-tool" onClick={onToggleConsole} title="Toggle engine output" aria-label="Toggle engine output" aria-pressed={consoleOpen}><Terminal size={15} /></button>
+        <button type="button" className="op-tool" onClick={onOpenAppearance} title="Tampilan" aria-label="Pengaturan tampilan"><Palette size={15} /></button>
         <div className="op-window-controls">
           <button type="button" className="op-tool" onClick={() => void getCurrentWindow().minimize()} aria-label="Minimize"><Minus size={14} /></button>
           <button type="button" className="op-tool" onClick={() => void getCurrentWindow().toggleMaximize()} aria-label="Maximize or restore"><Square size={12} /></button>

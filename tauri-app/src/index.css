@@ -68,12 +68,6 @@ body.hud-mode #root {
 .op-shell {
   color: #ecf0ec;
   background: #101412;
-  --op-display: #edf0eb;
-  --op-muted: #a4afa7;
-  --op-line: #303a34;
-  --op-surface: #19201c;
-  --op-accent: #a4e3bd;
-  --op-warning: #f4c28b;
 }
 .op-shell button:focus-visible, .op-shell input:focus-visible, .op-shell [tabindex]:focus-visible {
   outline: 2px solid var(--op-accent); outline-offset: 3px;

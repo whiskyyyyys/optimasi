@@ -10,6 +10,21 @@ CATEGORY_SERVICES = "Services & System"
 def get_services_system_tweaks() -> list[Tweak]:
     return [
         Tweak(
+            id="sys_win32_long_paths",
+            name="Developer: Allow Long Build Paths",
+            category=CATEGORY_SERVICES,
+            risk=RiskLevel.MODERATE,
+            source="Microsoft Learn: Maximum Path Length Limitation",
+            description=(
+                "Helps compatible build tools handle deep folders such as node_modules. "
+                "Only affects apps that opt in to long paths; restart the affected apps (or Windows). "
+                "Does not improve gaming FPS. Restore the Recovery snapshot for your exact previous value."
+            ),
+            tags=["developer", "node", "build", "windows", "files"],
+            apply_actions=[RegSet("HKLM", r"SYSTEM\CurrentControlSet\Control\FileSystem", "LongPathsEnabled", 1)],
+            revert_actions=[RegSet("HKLM", r"SYSTEM\CurrentControlSet\Control\FileSystem", "LongPathsEnabled", 0)],
+        ),
+        Tweak(
             id="sys_classic_context_menu",
             name="Enable Classic Windows 10 Context Menu (Windows 11)",
             category=CATEGORY_SERVICES,

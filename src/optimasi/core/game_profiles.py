@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import stat
 import tempfile
 import threading
 from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Callable
 
 # Roblox's published list can change. These are the only keys this tool owns:
@@ -15,10 +18,12 @@ from typing import Any, Callable
 _ENABLED = "DFFlagTextureQualityOverrideEnabled"
 _QUALITY = "DFIntTextureQualityOverride"
 _KEYS = (_ENABLED, _QUALITY)
+# Match the string-valued ClientAppSettings example shared by Roblox staff.
+# https://devforum.roblox.com/t/help-with-rendering/2817011/3
 _LOCK = threading.RLock()
 ROBLOX_FFLAGS_PROFILES = {
-    "smooth_660m": {"label": "Tekstur 1", "fflags": {_ENABLED: True, _QUALITY: 1}},
-    "ultra_fps": {"label": "Tekstur 0", "fflags": {_ENABLED: True, _QUALITY: 0}},
+    "smooth_660m": {"label": "Tekstur 1", "fflags": {_ENABLED: "True", _QUALITY: "1"}},
+    "ultra_fps": {"label": "Tekstur 0", "fflags": {_ENABLED: "True", _QUALITY: "0"}},
 }
 
 
@@ -63,10 +68,142 @@ def find_roblox_version_dirs() -> list[Path]:
     return sorted(found, key=found.get, reverse=True)
 
 
-def _targets(target_dirs: list[Path] | None) -> list[Path]:
-    # One candidate, not every stale installation. Explicit paths are for unit tests.
-    candidates = find_roblox_version_dirs() if target_dirs is None else target_dirs
-    return [d for d in candidates if _player(d)][:1]
+@dataclass(frozen=True)
+class _PlayerSelection:
+    root: Path | None
+    source: str
+    variant: str
+    running: bool
+    candidate_count: int
+    message: str
+
+
+def _registered_launch_exe() -> Path | None:
+    """Read the effective Windows URL handler, never invoke it or return its arguments."""
+    if os.name != "nt":
+        return None
+    import winreg
+    command = r"roblox-player\shell\open\command"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, command) as key:
+            value, kind = winreg.QueryValueEx(key, "")
+    except OSError:
+        return None
+    if kind not in (winreg.REG_SZ, winreg.REG_EXPAND_SZ) or not isinstance(value, str):
+        return None
+    if kind == winreg.REG_EXPAND_SZ:
+        value = os.path.expandvars(value)
+    match = re.match(r'^\s*(?:"([^"]+\.exe)"|(.+?\.exe))(?=\s|$)', value, re.IGNORECASE)
+    # An existing but unrecognized handler must not silently fall back to an old Player.
+    return Path(match[1] or match[2]) if match else Path("unrecognized-launcher")
+
+
+def _running_players() -> tuple[list[Path | None], bool]:
+    """Only process image names and paths, not command lines or Roblox logs."""
+    if os.name != "nt":
+        return [], False
+    import psutil
+    players: list[Path | None] = []
+    store = False
+    for proc in psutil.process_iter(["name"], ad_value=None):
+        try:
+            info = proc.info
+            name = (info.get("name") or "").casefold()
+            if name not in {"windows10universal.exe", "robloxplayerbeta.exe"}:
+                continue
+            try:
+                exe = proc.exe()
+            except psutil.AccessDenied:
+                # Don't treat an unidentified live RobloxPlayerBeta as safe to change.
+                exe = None
+            if name == "windows10universal.exe":
+                store |= "roblox" in str(exe or "").casefold()
+            else:
+                players.append(Path(exe) if exe else None)
+        except psutil.NoSuchProcess:
+            continue
+    return players, store
+
+
+def _store_installed() -> bool:
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    try:
+        return any(p.name.casefold().startswith(("robloxcorporation.roblox_", "robloxcorporation.robloxplayer_"))
+                   for p in (local / "Packages").iterdir())
+    except OSError:
+        return False
+
+
+def _is_packaged(exe: Path) -> bool:
+    return ("windowsapps" in (p.casefold() for p in exe.parts)
+            or exe.name.casefold() == "windows10universal.exe")
+
+
+def _select(target_dirs: list[Path] | None) -> _PlayerSelection:
+    if target_dirs is not None:  # explicit synthetic fixture paths; not exposed via RPC
+        candidates = [d for d in target_dirs if _player(d)]
+        return _PlayerSelection(candidates[0] if candidates else None, "fixture", "desktop",
+                                False, len(candidates), "")
+    candidates = find_roblox_version_dirs()
+    folders = {os.path.normcase(os.path.normpath(str(d))): d for d in candidates}
+    count = len(folders)
+
+    def identify(exe: Path) -> str:
+        # Only accept an executable directly inside a validated standard Player candidate.
+        return os.path.normcase(os.path.normpath(str(exe.parent)))
+
+    try:
+        running, store_running = _running_players()
+    except OSError:
+        return _PlayerSelection(None, "unresolved", "unknown", False, count,
+                                "Proses Roblox tidak dapat diperiksa. Coba cek ulang.")
+    if store_running or any(exe is not None and _is_packaged(exe) for exe in running):
+        return _PlayerSelection(None, "running", "store", True, count,
+                                "Roblox Microsoft Store sedang berjalan. Profil file ini hanya untuk Player desktop dari situs Roblox.")
+    if running:
+        names = {identify(exe) for exe in running if exe is not None}
+        if any(exe is None for exe in running) or len(names) != 1:
+            return _PlayerSelection(None, "running", "unknown", True, count,
+                                    "Versi proses Roblox tidak dapat dipastikan. Tutup semua Player dan cek ulang.")
+        root = folders.get(next(iter(names)))
+        if root is not None:
+            return _PlayerSelection(root, "running", "desktop", True, count,
+                                    "Folder ini milik Player yang sedang berjalan. Tutup Player sebelum menyimpan.")
+        return _PlayerSelection(None, "running", "external", True, count,
+                                "Player berjalan dari folder nonstandar. Optimasi tidak akan menulis ke folder launcher eksternal.")
+
+    launcher = _registered_launch_exe()
+    if launcher is not None:
+        if _is_packaged(launcher):
+            return _PlayerSelection(None, "registered", "store", False, count,
+                                    "Handler Windows menunjuk ke Roblox Microsoft Store. Profil file ini hanya untuk Player desktop.")
+        root = folders.get(identify(launcher))
+        if root and launcher.name.casefold() in {"robloxplayerbeta.exe", "robloxplayerlauncher.exe"}:
+            return _PlayerSelection(root, "registered", "desktop", False, count,
+                                    "Folder dipilih dari handler roblox-player yang terdaftar di Windows.")
+        if launcher.name.casefold() not in {"robloxplayerlauncher.exe", "robloxplayerinstaller.exe"} or not any(
+            launcher.parent == d.parent.parent for d in candidates
+        ):
+            return _PlayerSelection(None, "registered", "external", False, count,
+                                    "Handler roblox-player tidak menunjuk ke Player desktop yang bisa diverifikasi. Launcher luar tidak diubah.")
+    elif _store_installed():
+        return _PlayerSelection(None, "detected", "store", False, count,
+                                "Paket Microsoft Store terdeteksi dan handler desktop belum diketahui. File tidak diubah agar tidak salah target.")
+
+    if count == 1:
+        return _PlayerSelection(candidates[0], "single_candidate", "desktop", False, count,
+                                "Satu folder Player desktop ditemukan; belum dikonfirmasi oleh proses atau handler Windows.")
+    if count > 1:
+        return _PlayerSelection(None, "ambiguous", "unknown", False, count,
+                                "Beberapa versi Player ditemukan tanpa target pasti. Buka Player desktop resmi, lalu cek versinya di sini.")
+    return _PlayerSelection(None, "not_found", "unknown", False, 0,
+                            "Player desktop tidak ditemukan. Roblox Studio bukan Roblox Player.")
+
+
+def _target_token(root: Path) -> str:
+    exe = (root / "RobloxPlayerBeta.exe").stat()
+    # An optimistic concurrency token, NOT proof of installation provenance.
+    return hashlib.sha256(f"{root}\0{exe.st_size}\0{exe.st_mtime_ns}".encode()).hexdigest()
 
 
 def _unique(pairs):
@@ -137,36 +274,47 @@ def _files(root: Path):
 
 def get_roblox_fflag_status(profile_key: str = "smooth_660m", target_dirs=None) -> dict[str, Any]:
     expected = _profile(profile_key)
-    dirs = _targets(target_dirs)
     rows = []
+    token = None
     with _LOCK:
-        for root in dirs:
+        selection = _select(target_dirs)
+        root = selection.root
+        if root is not None:
             row = {"path": str(root / "ClientSettings" / "ClientAppSettings.json"),
                    "state": "invalid", "managed_flags": {}, "other_count": 0, "backup": False}
             try:
+                token = _target_token(root)
                 _, _, data, backup = _files(root)
                 managed = _managed(data or {})
-                matches = all(type(managed.get(k)) is type(v) and managed[k] == v
+                matches = all(type(managed.get(k)) is str and managed[k] == v
                               for k, v in expected.items())
-                row.update(state="missing" if data is None else "match" if matches else "different",
-                           managed_flags={k: v for k, v in managed.items() if type(v) in (bool, int)},
+                legacy = managed.get(_ENABLED) is True and type(managed.get(_QUALITY)) is int
+                row.update(state="missing" if data is None else "match" if matches else "legacy_format" if legacy else "different",
+                           managed_flags={k: v for k, v in managed.items() if type(v) in (str, bool, int)},
                            other_count=len(data or {}) - len(managed), backup=backup is not None)
             except (OSError, ValueError, RecursionError) as exc:
+                token = None
                 row["error"] = str(exc)
             rows.append(row)
-    return {"roblox_dirs": [str(d) for d in dirs], "targets": rows, "profile_key": profile_key,
+    return {"roblox_dirs": [str(root)] if root is not None else [], "targets": rows, "profile_key": profile_key,
             "expected_flags": expected, "supported_keys": list(_KEYS), "game_effect_verified": False,
-            "message": ("Kandidat Player berdasarkan tanggal berkas terbaru. Versi aktif dan efek di game belum terverifikasi."
-                        if dirs else "Roblox Player tidak ditemukan di folder instalasi standar.")}
+            "target_token": token, "source": selection.source, "player_variant": selection.variant,
+            "player_running": selection.running, "candidate_count": selection.candidate_count,
+            "message": selection.message}
 
 
-def _change(flags: dict | None, target_dirs, dry_run: bool) -> tuple[bool, str]:
+def _change(flags: dict | None, target_dirs, dry_run: bool, expected_target: str | None = None) -> tuple[bool, str]:
     with _LOCK:
         try:
-            dirs = _targets(target_dirs)
-            if not dirs:
-                return False, "Roblox Player tidak ditemukan."
-            cfg, bak, current, backup = _files(dirs[0])
+            choice = _select(target_dirs)
+            root = choice.root
+            if root is None:
+                return False, choice.message or "Roblox Player tidak ditemukan."
+            if expected_target is not None and _target_token(root) != expected_target:
+                return False, "Target Player berubah sejak pengecekan. Cek ulang sebelum menyimpan."
+            if not dry_run and choice.running:
+                return False, "Roblox Player sedang berjalan. Tutup Player lalu cek ulang sebelum menyimpan."
+            cfg, bak, current, backup = _files(root)
             data = dict(current or {})
             if flags is None:
                 if not backup:
@@ -200,23 +348,23 @@ def _change(flags: dict | None, target_dirs, dry_run: bool) -> tuple[bool, str]:
             return False, f"Periksa konfigurasi Player dan cadangan: {exc}"
 
 
-def apply_roblox_fflags(profile_key="smooth_660m", target_dirs=None, dry_run=False):
+def apply_roblox_fflags(profile_key="smooth_660m", target_dirs=None, dry_run=False, expected_target=None):
     try:
         flags = _profile(profile_key)
     except ValueError as exc:
         return False, str(exc)
-    return _change(flags, target_dirs, dry_run)
+    return _change(flags, target_dirs, dry_run, expected_target)
 
 
-def revert_roblox_fflags(target_dirs=None, dry_run=False):
-    return _change(None, target_dirs, dry_run)
+def revert_roblox_fflags(target_dirs=None, dry_run=False, expected_target=None):
+    return _change(None, target_dirs, dry_run, expected_target)
 
 
 def build_custom_roblox_fflags(options: dict[str, Any]) -> dict[str, Any]:
     quality = options.get("texture_quality")
     if set(options) != {"texture_quality"} or type(quality) is not int or quality not in (0, 1):
         raise ValueError("Gunakan hanya texture_quality 0 atau 1. Opsi lama tidak diterapkan.")
-    return {_ENABLED: True, _QUALITY: quality}
+    return {_ENABLED: "True", _QUALITY: str(quality)}
 
 
 def inject_custom_roblox_fflags(options, target_dirs=None, dry_run=False):
@@ -233,7 +381,7 @@ def get_injected_roblox_status(target_dirs=None):
     report = get_roblox_fflag_status(target_dirs=target_dirs)
     rows = report["targets"]
     keys = rows[0]["managed_flags"] if rows else {}
-    return {**report, "options": {"texture_quality": keys.get(_QUALITY, 1)},
+    return {**report, "options": {"texture_quality": 0 if str(keys.get(_QUALITY)) == "0" else 1},
             "injected_paths": [r["path"] for r in rows if r["managed_flags"]],
             "injected_count": len(keys), "active_fflags": keys,
             "log_verification": {"verified": False, "message": report["message"]}}
@@ -251,7 +399,7 @@ RECOMMENDED_GAMES_660M: list[dict[str, str]] = [
         "expected_fps": "Bergantung perangkat dan game",
         "best_settings": "Atur batas FPS lewat menu Roblox. Profil ini hanya mengatur tekstur.",
         "profile_id": "roblox",
-        "note": "Sangat ringan dan mulus di Radeon 660M dengan FFlags Smooth 120 FPS.",
+        "note": "Uji pada pengalaman Roblox yang sama; efek profil hanya pada tekstur, bukan batas FPS.",
     },
     {
         "name": "Valorant",

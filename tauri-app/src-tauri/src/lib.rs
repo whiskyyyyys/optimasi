@@ -336,12 +336,14 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+mod quick_tweaks;
 mod updates;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(quick_tweaks::AwakeState::default())
         .on_window_event(|window, event| {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
@@ -419,7 +421,12 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc_call, toggle_hud_window, quit_app, updates::check_native_update, updates::install_native_update])
+        .invoke_handler(tauri::generate_handler![rpc_call, toggle_hud_window, quit_app, updates::check_native_update, updates::install_native_update,
+            quick_tweaks::open_windows_quick_setting,
+            quick_tweaks::keep_awake_status,
+            quick_tweaks::start_keep_awake,
+            quick_tweaks::stop_keep_awake,
+        ])
         .build(tauri::generate_context!())
         .expect("error while building Optimasi Windows Tauri application");
 

@@ -9,7 +9,7 @@ interface Props {
   onNotify: (type: "info" | "success" | "warning" | "error", title: string, detail?: string) => void;
 }
 type ProfileId = "smooth_660m" | "ultra_fps";
-type State = "missing" | "invalid" | "match" | "different";
+type State = "missing" | "invalid" | "match" | "different" | "legacy_format";
 type Flag = boolean | number | string;
 interface Target {
   path: string;
@@ -17,10 +17,16 @@ interface Target {
   managed_flags: Record<string, Flag>;
   other_count: number;
   backup: boolean;
+  error?: string;
 }
 interface Report {
   profile_key: ProfileId;
   targets: Target[];
+  target_token: string | null;
+  source: "running" | "registered" | "single_candidate" | "ambiguous" | "detected" | "unresolved" | "not_found";
+  player_running: boolean;
+  player_variant: "desktop" | "store" | "external" | "unknown";
+  candidate_count: number;
   expected_flags: Record<string, Flag>;
   game_effect_verified: false;
   message: string;
@@ -41,6 +47,7 @@ const STATES: Record<State, string> = {
   invalid: "Invalid or unreadable JSON",
   match: "Matches this profile on disk",
   different: "Different values on disk",
+  legacy_format: "Old JSON format (boolean / number)",
 };
 function shownVersion(path: string) {
   return path.match(/(?:^|[\/\\])(version-[^\/\\]+)/i)?.[1] ?? "Roblox Player";
@@ -83,12 +90,20 @@ export function GameProfilesPage({ dryRun, recommendedGames, onNotify }: Props) 
     return () => { ++epoch.current; };
   }, [scan]);
 
-  const usable = !!report?.targets.length && report.targets.every((t) => t.state !== "invalid");
+  const usable = !!report?.target_token && !!report.targets.length && report.targets.every((t) => t.state !== "invalid");
+  const canSave = usable && !report?.player_running;
+  const legacyFormat = !!report?.targets.some((t) => t.state === "legacy_format");
+  const launchLabel = report?.player_variant === "store" ? "Microsoft Store"
+    : report?.player_variant === "external" ? "External launcher"
+    : report?.source === "running" ? "Running desktop Player"
+    : report?.source === "registered" ? "Windows launch target"
+    : report?.source === "single_candidate" ? "Single desktop installation"
+    : "Launch target not confirmed";
   const hasBackup = !!report?.targets.some((t) => t.backup);
   const matching = !!report?.targets.length && report.targets.every((t) => t.state === "match");
 
   async function run(action: "apply" | "restore", simulate: boolean) {
-    if (busy || loading || (!simulate && dryRun) || (action === "apply" && !usable) ||
+    if (busy || loading || (!simulate && (dryRun || !canSave)) || (action === "apply" && !usable) ||
       (action === "restore" && (!hasBackup || !usable))) return;
     if (!simulate && !window.confirm(action === "apply"
       ? "Write these supported texture settings? Close Roblox Player first, then reopen it to test."
@@ -97,7 +112,7 @@ export function GameProfilesPage({ dryRun, recommendedGames, onNotify }: Props) 
     setResult(null);
     try {
       const r = await rpcCall<Result>(action === "apply" ? "apply_roblox_profile" : "revert_roblox_profile",
-        action === "apply" ? { profile_key: profile, dry_run: simulate } : { dry_run: simulate });
+        { profile_key: profile, dry_run: simulate, target_token: report?.target_token });
       if (!r || typeof r.ok !== "boolean") throw Error("The engine returned no action result.");
       setResult({ ...r, dry_run: simulate });
       onNotify(r.ok ? "success" : "warning", simulate ? "Roblox preview" : "Roblox configuration", r.message);
@@ -156,21 +171,24 @@ export function GameProfilesPage({ dryRun, recommendedGames, onNotify }: Props) 
             </button>)}
           </div>
           {report && <details className="op-roblox-details">
-            <summary>Expected configuration</summary>
-            <div className="op-flag-values">{Object.entries(report.expected_flags).map(([k, v]) => <div key={k}><code>{k}</code><span>{String(v)}</span></div>)}</div>
+            <summary>Expected configuration (JSON strings)</summary>
+            <div className="op-flag-values">{Object.entries(report.expected_flags).map(([k, v]) => <div key={k}><code>{k}</code><span>{JSON.stringify(v)}</span></div>)}</div>
           </details>}
           <div className="op-action-row op-roblox-buttons">
             <button type="button" className="op-btn op-btn--primary" disabled={loading || busy !== null || !usable} onClick={() => void run("apply", true)}><FileCheck2 size={14} /> Preview profile</button>
-            <button type="button" className="op-btn" disabled={dryRun || loading || busy !== null || !usable} onClick={() => void run("apply", false)}><ArrowDownToLine size={14} /> Save to Player</button>
-            {hasBackup && <button type="button" className="op-btn" disabled={dryRun || loading || busy !== null || !usable} onClick={() => void run("restore", false)}><RotateCcw size={14} /> Restore backup</button>}
+            <button type="button" className="op-btn" disabled={dryRun || loading || busy !== null || !canSave} onClick={() => void run("apply", false)}><ArrowDownToLine size={14} /> Save to Player</button>
+            {hasBackup && <button type="button" className="op-btn" disabled={dryRun || loading || busy !== null || !canSave} onClick={() => void run("restore", false)}><RotateCcw size={14} /> Restore backup</button>}
           </div>
-          {dryRun && <p className="op-note">Preview is on. Switch to Live in the title bar to make a file change.</p>}
+          {dryRun && <p className="op-note">Preview is on. Switch to Live to make a file change.</p>}
+          {report?.player_running && <p className="op-note">Close Roblox Player, then check again before saving or restoring.</p>}
+          {legacyFormat && <p className="op-note">Saving replaces only the two texture values with quoted JSON strings. Optimasi can restore the original values.</p>}
           {result && <p role="status" className={`op-roblox-result ${result.ok ? "op-ok" : "op-warning"}`}>{result.message}</p>}
         </section>
 
         <section className="op-surface">
           <header className="op-panel-head"><div><h2>Player file status</h2><p>On-disk readback, not proof Roblox applied it.</p></div>{matching ? <ShieldCheck size={18} className="op-panel-icon" /> : <CircleAlert size={18} className="op-panel-icon" />}</header>
-          {loading ? <p className="op-note" role="status">Looking for the desktop Roblox Player…</p>
+          {report && <p className="op-note"><strong>{launchLabel}</strong> · {report.candidate_count} standard folder(s)</p>}
+          {loading ? <p className="op-note" role="status">Looking for the desktop Roblox Player.</p>
             : error ? <p className="op-roblox-result op-warning" role="alert">{error}</p>
             : report?.targets.length ? (
               <div className="op-roblox-targets">
@@ -181,12 +199,13 @@ export function GameProfilesPage({ dryRun, recommendedGames, onNotify }: Props) 
                   <details className="op-roblox-details">
                     <summary>File and saved values</summary>
                     <code className="op-roblox-path">{t.path}</code>
-                    <div className="op-flag-values">{Object.entries(t.managed_flags ?? {}).map(([k, v]) => <div key={k}><code>{k}</code><span>{String(v)}</span></div>)}</div>
+                    {t.error && <p className="op-note">{t.error}</p>}
+                    <div className="op-flag-values">{Object.entries(t.managed_flags ?? {}).map(([k, v]) => <div key={k}><code>{k}</code><span>{JSON.stringify(v)}</span></div>)}</div>
                   </details>
                 </article>)}
               </div>
-            ) : <p className="op-roblox-result op-warning" role="status">No supported desktop Roblox Player folder found. Studio is not a Player installation.</p>}
-          {report?.message && <p className="op-note">{report.message}</p>}
+            ) : null}
+          {report?.message && <p className={report.targets.length ? "op-note" : "op-roblox-result op-warning"} role="status">{report.message}</p>}
         </section>
       </div>
 
@@ -195,7 +214,8 @@ export function GameProfilesPage({ dryRun, recommendedGames, onNotify }: Props) 
         <ol className="op-roblox-steps">
           <li>Close Roblox Player before saving, then reopen it and launch the same experience.</li>
           <li>Open <strong>Esc → Settings</strong>. For performance, set <strong>Graphics Mode</strong> to <strong>Manual</strong> and lower <strong>Graphics Quality</strong>.</li>
-          <li>Set <strong>Maximum Frame Rate</strong> in Roblox itself if available. Compare in the same area under the same conditions.</li>
+          <li>For a comparison, press <strong>Shift+F5</strong> in Roblox Player and check the same place, camera angle, graphics quality, and FPS cap before and after. Check textures too; FPS alone cannot tell you if a FastFlag took effect.</li>
+          <li>Set <strong>Maximum Frame Rate</strong> in Roblox itself if available. Optimasi does not change the cap.</li>
         </ol>
       </section>
 

@@ -27,7 +27,7 @@ Native Windows 10/11 Performance, Gaming, RAM, Privacy & System Optimizer built 
 
 ## Installation (Windows 10/11)
 
-1. Download **`OptimasiWindows-Setup-3.4.1-x64.exe`** from [GitHub Releases](https://github.com/whiskyyyyys/optimasi/releases/latest).
+1. Download **`OptimasiWindows-Setup-3.5.0-x64.exe`** from [GitHub Releases](https://github.com/whiskyyyyys/optimasi/releases/latest).
 2. Run the installer — it installs cleanly to `C:\Program Files\Optimasi Windows` with Start Menu and Desktop shortcuts.
 3. Launch **Optimasi Windows** — Windows UAC will automatically elevate it as Administrator.
 
@@ -73,9 +73,9 @@ Preview changes only actions that accept it; it does not disable existing backgr
 ---
 
 ## Roblox Config Check and Before & After
-- **Config Check** locates the desktop Roblox Player, reads `ClientSettings/ClientAppSettings.json`, and compares the chosen texture override with the values on disk. It does not edit Studio, game assets, or `GlobalBasicSettings`.
-- **Preview** performs no writes. **Save to Player** changes only the two Optimasi-managed texture keys and writes a version-specific backup. **Restore backup** restores those keys only. Existing unrelated JSON keys are preserved.
-- Close Roblox Player before saving, then reopen it. A file match is not proof the client applied the values and is not an FPS measurement. For supported FPS limits, use Roblox's own **Esc → Settings → Maximum Frame Rate** where available.
+- **Config Check** locates the desktop Roblox Player, reads `ClientSettings/ClientAppSettings.json`, and uses the running or registered desktop Player when available, and compares the chosen texture override with the values on disk. It does not edit Studio, game assets, or `GlobalBasicSettings`.
+- **Preview** performs no writes. **Save to Player** changes only the two Optimasi-managed texture keys and writes a version-specific backup. **Restore backup** restores those keys only. Existing unrelated JSON keys are preserved. Older boolean/integer values are detected separately and replaced with quoted JSON strings only after explicit Save.
+- Close Roblox Player before saving, switch Optimasi from Preview to Live, then reopen Roblox after saving. A file match is not proof the client applied the values and is not an FPS measurement. For supported FPS limits, use Roblox's own **Esc → Settings → Maximum Frame Rate** where available.
 - **Before & After** records two 10-second averages of system CPU, RAM and timer resolution, with no OS changes. Run the same workload for both samples. Measurements last for this app session.
 - Rebuild the bundled Python sidecar and Tauri app after updating source. Old installers lack the new file-check RPC and do not gain this feature by upgrading the frontend alone.
 
@@ -88,6 +88,24 @@ References: [Roblox's published FastFlag allowlist](https://devforum.roblox.com/
 - **Dry-Run Mode**: Toggle `DRY-RUN ON` in the titlebar to preview any tweak without modifying Windows.
 - **Automatic Undo Sessions**: Every live tweak run saves previous registry/service states to `%LOCALAPPDATA%\OptimasiWindows\sessions` for 1-click revert.
 - **System Restore Points & `.reg` Backups**: Built into the **Backup & Updates** page.
+
+## Windows Quick Tweaks
+
+- Open supported Windows Settings pages for Game Mode, per-app graphics, captures, and
+  startup apps. Opening a page does not change Windows by itself.
+- **Stay Awake** temporarily prevents automatic idle sleep for 15, 30, or 60 minutes using
+  the Windows power API. It allows the screen to turn off, does not override manual sleep
+  or lid-close behavior, and ends automatically or when Optimasi exits completely. It can
+  use more battery. No permanent power plan or registry change is made.
+- **Developer: Allow Long Build Paths**, in Services & System, is opt-in and not in any
+  preset. It affects only tools that support long paths. Use Recovery to undo to the
+  exact saved value. See [Microsoft's documentation](https://learn.microsoft.com/windows/win32/fileio/maximum-file-path-limitation).
+
+## Appearance
+
+Switch between Black, White, and your system theme in **Appearance**. The choice is
+saved locally. Short UI transitions can be disabled there and honor reduced motion
+in Windows. Themes don't change Windows system colors.
 
 ## Publishing Windows updates
 
